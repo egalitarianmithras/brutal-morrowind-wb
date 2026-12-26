@@ -1,0 +1,310 @@
+#!/usr/bin/env python3
+"""Fit Warband animations from your own install onto your own Morrowind skeleton.
+
+    convert.py <warband folder> <folder with xbase_anim*.nif/.kf> <output folder> --es3 <io_scene_mw/lib>
+
+Writes a data folder with Animations/xbase_anim(.1st)/warband.kf. The output is
+made from game files: keep it private.
+"""
+import argparse
+from pathlib import Path
+import re
+import sys
+
+import numpy as np
+
+import brf
+
+FPS = 30
+# Warband is Y up and faces +Z; Morrowind is Z up and faces +Y.
+AXES = np.array([[-1.0, 0, 0], [0, 0, 1], [0, 1, 0]])
+
+# Morrowind bone: Warband bone, and the (Morrowind child, Warband child) that give its rest direction.
+BONES = {
+    'Bip01 Pelvis': ('abdomen', None), 'Bip01 Spine': ('abdomen', None), 'Bip01 Spine1': ('spine', None),
+    'Bip01 Spine2': ('thorax', None), 'Bip01 Neck': ('thorax', None), 'Bip01 Head': ('head', None),
+}
+for side, s in (('L', 'L'), ('R', 'R')):
+    BONES.update({
+        f'Bip01 {side} Clavicle': (f'shoulder.{s}', (f'Bip01 {side} UpperArm', f'upperarm.{s}')),
+        f'Bip01 {side} UpperArm': (f'upperarm.{s}', (f'Bip01 {side} Forearm', f'forearm.{s}')),
+        f'Bip01 {side} Forearm': (f'forearm.{s}', (f'Bip01 {side} Hand', f'hand.{s}')),
+        f'Bip01 {side} Hand': (f'hand.{s}', (f'Bip01 {side} Hand', f'hand.{s}', 'parent')),
+        f'Bip01 {side} Thigh': (f'thigh.{s}', (f'Bip01 {side} Calf', f'calf.{s}')),
+        f'Bip01 {side} Calf': (f'calf.{s}', (f'Bip01 {side} Foot', f'foot.{s}')),
+        f'Bip01 {side} Foot': (f'foot.{s}', None),
+    })
+
+
+def quat_matrix(q):
+    w, x, y, z = q / np.linalg.norm(q)
+    return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                     [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                     [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+
+
+def matrix_quat(m):
+    k = np.array([[m[0, 0] - m[1, 1] - m[2, 2], m[1, 0] + m[0, 1], m[2, 0] + m[0, 2], m[2, 1] - m[1, 2]],
+                  [m[1, 0] + m[0, 1], m[1, 1] - m[0, 0] - m[2, 2], m[2, 1] + m[1, 2], m[0, 2] - m[2, 0]],
+                  [m[2, 0] + m[0, 2], m[2, 1] + m[1, 2], m[2, 2] - m[0, 0] - m[1, 1], m[1, 0] - m[0, 1]],
+                  [m[2, 1] - m[1, 2], m[0, 2] - m[2, 0], m[1, 0] - m[0, 1], np.trace(m)]]) / 3
+    q = np.linalg.eigh(k)[1][:, -1][[3, 0, 1, 2]]
+    return q if q[0] >= 0 else -q
+
+
+def between(a, b):
+    """Shortest rotation taking direction a to direction b."""
+    a, b = a / np.linalg.norm(a), b / np.linalg.norm(b)
+    v, c = np.cross(a, b), float(a @ b)
+    if c < -0.9999:
+        return -np.eye(3)
+    k = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]])
+    return np.eye(3) + k + k @ k / (1 + c)
+
+
+class Warband:
+    def __init__(self, folder):
+        folder = Path(folder)
+        self.animations, skeletons = {}, {}
+        for path in sorted((folder / 'CommonRes').glob('*.brf')):
+            try:
+                s, a = brf.load(path)
+            except ValueError:
+                continue  # meshes, materials and other resources
+            skeletons.update(s)
+            self.animations.update(a)
+        self.bones = skeletons['skel_human']
+        self.index = {b['name']: i for i, b in enumerate(self.bones)}
+        self.actions = read_actions(folder / 'Modules/Native/actions.txt')
+        # Bone offsets use OpenBRF's axis change, except the root's.
+        self.offsets = [b['t'] if b['parent'] < 0 else np.array([b['t'][2], -b['t'][1], b['t'][0]])
+                        for b in self.bones]
+        # Rest axes, with OpenBRF's change of coordinates (none but a relabelling for the root).
+        swap = np.array([[0.0, 0, 1], [0, -1, 0], [1, 0, 0]])
+        rest = []
+        for b in self.bones:
+            m = np.eye(3) if b['parent'] < 0 else swap
+            rest.append(np.stack([m @ b['z'], -(m @ b['y']), m @ b['x']], axis=1))
+        self.rest_rotation, self.rest_position = self.chain(rest, self.offsets[0])
+
+    def chain(self, local, root_position):
+        rotation, position = [], []
+        for i, b in enumerate(self.bones):
+            p = b['parent']
+            if p < 0:
+                rotation.append(local[i])
+                position.append(root_position)
+            else:
+                rotation.append(rotation[p] @ local[i])
+                position.append(position[p] + rotation[p] @ self.offsets[i])
+        return rotation, position
+
+    def pose(self, resource, frame):
+        """World rotations relative to the rest pose, and the root's offset, in Morrowind axes."""
+        tracks, translation = self.animations[resource]
+
+        def sample(keys):
+            times = sorted(keys)
+            hi = int(np.searchsorted(times, frame))
+            if hi == 0:
+                return keys[times[0]], keys[times[0]], 0.0
+            if hi == len(times):
+                return keys[times[-1]], keys[times[-1]], 0.0
+            a, b = times[hi - 1], times[hi]
+            return keys[a], keys[b], (frame - a) / (b - a)
+
+        local = []
+        for keys in tracks:
+            a, b, f = sample(keys)
+            if a @ b < 0:
+                b = -b
+            local.append(quat_matrix(a * (1 - f) + b * f).T)
+        a, b, f = sample(translation)
+        root = a * (1 - f) + b * f
+        rotation, _ = self.chain(local, root + self.offsets[0])
+        # The change from the skin's rest pose, as OpenBRF applies it to meshes.
+        return [AXES @ r @ rest.T @ AXES.T for r, rest in zip(rotation, self.rest_rotation)], AXES @ root
+
+
+def read_actions(path):
+    lines = path.read_text(encoding='latin-1').split('\n')
+    actions = {}
+    for i, line in enumerate(lines):
+        head = line.split()
+        if len(head) == 4 and re.match(r'[a-z]\w+$', head[0]) and head[3].isdigit() and int(head[3]) > 0:
+            duration, resource, begin, end = lines[i + 1].split()[:4]
+            actions[head[0]] = (float(duration), resource, int(begin), int(end))
+    return actions
+
+
+class Skeleton:
+    def __init__(self, nif, path):
+        stream = nif.NiStream()
+        stream.load(path)
+        nodes = list(stream.objects_of_type(nif.NiNode))
+        self.parent = {c.name: n.name for n in nodes for c in n.children if isinstance(c, nif.NiNode)}
+        self.node = {n.name: n for n in nodes}
+        self.rotation, self.position = {}, {}
+        for node in nodes:
+            self.world(node.name)
+        self.bip = [n.name for n in nodes if n.name == 'Bip01' or n.name.startswith('Bip01 ')]
+
+    def world(self, name):
+        if name not in self.rotation:
+            node, parent = self.node[name], self.parent.get(name)
+            if parent is None:
+                self.rotation[name], self.position[name] = node.rotation.copy(), node.translation.copy()
+            else:
+                self.world(parent)
+                self.rotation[name] = self.rotation[parent] @ node.rotation
+                self.position[name] = self.position[parent] + self.rotation[parent] @ node.translation
+        return self.rotation[name]
+
+
+def alignments(warband, skeleton):
+    """Per bone, the rotation from Morrowind's rest direction to Warband's."""
+    out = {}
+    for name, (source, child) in BONES.items():
+        if child is None:
+            out[name] = np.eye(3)
+        elif len(child) == 3:
+            out[name] = out[skeleton.parent[name]]
+        else:
+            target = skeleton.position[child[0]] - skeleton.position[name]
+            direction = AXES @ (warband.rest_position[warband.index[child[1]]]
+                                - warband.rest_position[warband.index[source]])
+            out[name] = between(target, direction)
+    return out
+
+
+class Timeline:
+    def __init__(self, warband, skeleton):
+        self.warband, self.skeleton = warband, skeleton
+        self.align = alignments(warband, skeleton)
+        self.times, self.rotations, self.root, self.keys = [], {n: [] for n in skeleton.bip}, [], []
+        self.clock = 0.0
+        hip = skeleton.position['Bip01'][2]
+        self.scale = hip / warband.offsets[0][1]
+
+    def frames(self, action):
+        duration, resource, begin, end = self.warband.actions[action]
+        count = max(2, int(round(duration * FPS)) + 1)
+        return [(duration * i / (count - 1), resource, begin + (end - begin) * i / (count - 1))
+                for i in range(count)]
+
+    def add(self, actions, velocity=(0, 0, 0)):
+        """Append the named actions back to back; return (start, [duration of each])."""
+        start, offset, lengths, centre = self.clock, 0.0, [], None
+        samples = []
+        for action in actions:
+            frames = self.frames(action)
+            samples += [(offset + t, r, f) for t, r, f in (frames if not samples else frames[1:])]
+            offset += frames[-1][0]
+            lengths.append(frames[-1][0])
+        poses = [self.warband.pose(r, f) for _, r, f in samples]
+        centre = np.mean([p[1] for p in poses], axis=0) if any(velocity) else poses[0][1].copy()
+        centre[2] = 0
+        rest = self.skeleton.position['Bip01']
+        for (t, _, _), (delta, root) in zip(samples, poses):
+            world = {}
+            for name in self.skeleton.bip:
+                parent = self.skeleton.parent.get(name)
+                base = world.get(parent, self.skeleton.rotation.get(parent, np.eye(3)))
+                if name in BONES:
+                    source = self.warband.index[BONES[name][0]]
+                    world[name] = delta[source] @ self.align[name] @ self.skeleton.rotation[name]
+                else:
+                    world[name] = base @ self.skeleton.node[name].rotation
+                q = matrix_quat(base.T @ world[name])
+                track = self.rotations[name]
+                if track and track[-1] @ q < 0:
+                    q = -q
+                track.append(q)
+            self.times.append(start + t)
+            self.root.append(rest + self.scale * (root - centre) + np.array(velocity) * t)
+        self.clock = start + offset + 0.2
+        return start, lengths
+
+    def key(self, time, text):
+        self.keys.append((time, text))
+
+    def save(self, nif, path):
+        keys = sorted(self.keys, key=lambda k: k[0])
+        text = nif.NiTextKeyExtraData(keys=np.array(keys, dtype='<f,O'))
+        out = nif.NiStream()
+        out.root = nif.NiSequenceStreamHelper(extra_data=text)
+        times = np.array(self.times, np.float32)[:, None]
+        for name in self.skeleton.bip:
+            rotations = np.hstack([times, np.array(self.rotations[name], np.float32)])
+            if name == 'Bip01':
+                positions = np.hstack([times, np.array(self.root, np.float32)])
+            else:
+                positions = np.array([[0, *self.skeleton.node[name].translation]], np.float32)
+            data = nif.NiKeyframeData(rotations=nif.NiRotData(keys=rotations),
+                                      translations=nif.NiPosData(keys=positions))
+            out.root.extra_datas.append(nif.NiStringExtraData(string_data=name))
+            out.root.controllers.append(nif.NiKeyframeController(data=data, start_time=0.0,
+                                                                  stop_time=float(times[-1, 0]), flags=12))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        out.save(path)
+
+
+def movement(timeline):
+    # Ground speeds of Morrowind's own cycles; the engine derives playback speed from them.
+    for gait, speed in (('walk', 105.0), ('run', 154.8)):
+        for way, warband_way, direction in (('forward', 'forward', (0, 1, 0)), ('back', 'backward', (0, -1, 0)),
+                                            ('left', 'left', (-1, 0, 0)), ('right', 'right', (1, 0, 0))):
+            for suffix, warband_suffix in (('', ''), ('1h', '_onehanded')):
+                group = f'{gait}{way}{suffix}'
+                start, (length,) = timeline.add([f'{gait}_{warband_way}{warband_suffix}'],
+                                                np.array(direction) * speed)
+                for name in ('start', 'loop start'):
+                    timeline.key(start, f'{group}: {name}')
+                for name in ('loop stop', 'stop'):
+                    timeline.key(start + length, f'{group}: {name}')
+                timeline.key(start + length * 0.02, 'soundgen: left')
+                timeline.key(start + length * 0.52, 'soundgen: right')
+
+
+def attacks(timeline):
+    group = 'weapononehand'
+    for kind, warband in (('chop', 'overswing'), ('slash', 'slashleft'), ('slashright', 'slashright'),
+                          ('thrust', 'thrust')):
+        start, (ready, release) = timeline.add([f'ready_{warband}_onehanded', f'release_{warband}_onehanded'])
+        marks = [('start', 0), ('min attack', ready * 0.5), ('max attack', ready),
+                 ('min hit', ready + release * 0.2), ('hit', ready + release * 0.4)]
+        for size in ('large', 'medium', 'small'):
+            marks += [(f'{size} follow start', ready + release * 0.55), (f'{size} follow stop', ready + release)]
+        for name, at in marks:
+            timeline.key(start + at, f'{group}: {kind} {name}')
+
+
+def kick(timeline):
+    start, (length,) = timeline.add(['kick_right_leg'])
+    for name, at in (('start', 0.0), ('hit', length * 0.45), ('stop', length)):
+        timeline.key(start + at, f'brutal_kick: {name}')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('warband', type=Path)
+    parser.add_argument('morrowind', type=Path)
+    parser.add_argument('output', type=Path)
+    parser.add_argument('--es3', type=Path, required=True)
+    args = parser.parse_args()
+    sys.path.insert(0, str(args.es3))
+    from es3 import nif
+
+    warband = Warband(args.warband)
+    for skeleton, folder, steps in (('xbase_anim.nif', 'xbase_anim', (movement, attacks, kick)),
+                                    ('xbase_anim.1st.nif', 'xbase_anim.1st', (attacks, kick))):
+        timeline = Timeline(warband, Skeleton(nif, args.morrowind / skeleton))
+        for step in steps:
+            step(timeline)
+        target = args.output / 'Animations' / folder / 'warband.kf'
+        timeline.save(nif, target)
+        print(f'{target}: {len(timeline.times)} poses, {len(timeline.keys)} keys')
+
+
+if __name__ == '__main__':
+    main()

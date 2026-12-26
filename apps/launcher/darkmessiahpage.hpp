@@ -26,7 +26,7 @@ namespace Config
 
 namespace Launcher
 {
-    // Finds Dark Messiah of Might and Magic and runs brutalmorrowind-import, which
+    // Finds Dark Messiah of Might and Magic and runs morrowindwarband-import, which
     // builds the animations, sounds and textures the game uses from the user's own
     // Dark Messiah and Morrowind files.
     class DarkMessiahPage : public QWidget

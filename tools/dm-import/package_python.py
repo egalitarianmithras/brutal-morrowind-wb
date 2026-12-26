@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the Python runtime that ships with brutalmorrowind-import.
+"""Build the Python runtime that ships with morrowindwarband-import.
 
     package_python.py TARGET [--platform linux-x86_64|windows-x86_64|darwin-aarch64] [--cache DIR]
 
@@ -87,7 +87,7 @@ def main():
         unused = {path for pattern in ('*tcl*', '*tk*', 'itcl*', 'thread*') for path in (target / 'lib').glob(pattern)}
         unused |= set((stdlib / 'lib-dynload').glob('_tkinter*'))
         # Build copies resolve symbolic links, so keep exactly one interpreter
-        # (bin/python3, what brutalmorrowind-import runs) and one libpython.
+        # (bin/python3, what morrowindwarband-import runs) and one libpython.
         real = (target / 'bin' / 'python3').resolve()
         for path in list((target / 'bin').iterdir()) + list((target / 'lib').glob('libpython*')):
             if path.is_symlink() or (path.parent.name == 'bin' and path != real):

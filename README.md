@@ -1,3 +1,7 @@
+# Morrowind Warband
+
+A fork of Brutal Morrowind with Mount & Blade: Warband style combat (GPL-3.0). The text below is the original project's readme.
+
 <p align="center"><a href="README.ru.md">RU</a></p>
 
 # Brutal Morrowind

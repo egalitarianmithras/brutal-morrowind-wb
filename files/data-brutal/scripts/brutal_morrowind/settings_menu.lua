@@ -1,4 +1,4 @@
--- Options > Scripts > Brutal Morrowind, also available from the main menu.
+-- Options > Scripts > Morrowind Warband, also available from the main menu.
 local I=require('openmw.interfaces')
 local ui=require('openmw.ui')
 local util=require('openmw.util')

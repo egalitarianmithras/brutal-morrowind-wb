@@ -10,7 +10,7 @@ namespace MWWorld
 
 namespace MWMechanics::BrutalDifficulty
 {
-    // Brutal Morrowind replaces Morrowind's extreme +-6x vanilla difficulty curve
+    // Morrowind Warband replaces Morrowind's extreme +-6x vanilla difficulty curve
     // (fDifficultyMult = 5) with an asymmetric action-combat curve on [-100, +100]:
     // - Negative difficulty (-100..0) offers only a subtle cushion so the player
     //   cannot trivialize combat or bypass stagger, blocking, and wounded states.

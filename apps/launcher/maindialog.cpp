@@ -117,6 +117,7 @@ void Launcher::MainDialog::createIcons()
     mDarkMessiahAction->setCheckable(true);
     mDarkMessiahAction->setToolTip(tr("Find Dark Messiah of Might and Magic and import its animations"));
     toolBar->insertAction(graphicsAction, mDarkMessiahAction);
+    mDarkMessiahAction->setVisible(false); // Morrowind Warband does not use Dark Messiah files.
     connect(mDarkMessiahAction, &QAction::triggered, this, &MainDialog::enableDarkMessiahPage);
 }
 
@@ -190,7 +191,7 @@ Launcher::FirstRunDialogResult Launcher::MainDialog::showFirstRunDialog()
 
         if (msgBox.clickedButton() == wizardButton)
         {
-            if (mWizardInvoker->startProcess(QLatin1String("brutalmorrowind-wizard"), false))
+            if (mWizardInvoker->startProcess(QLatin1String("morrowindwarband-wizard"), false))
                 return FirstRunDialogResultWizard;
         }
         else if (msgBox.clickedButton() == skipButton)
@@ -426,7 +427,7 @@ bool Launcher::MainDialog::setupGameData()
 
         if (msgBox.clickedButton() == wizardButton)
         {
-            if (!mWizardInvoker->startProcess(QLatin1String("brutalmorrowind-wizard"), false))
+            if (!mWizardInvoker->startProcess(QLatin1String("morrowindwarband-wizard"), false))
                 return false;
         }
     }
@@ -627,63 +628,13 @@ void Launcher::MainDialog::play()
         return;
     }
 
-    if (!mDarkMessiahPage->dataReady())
-    {
-        if (mDarkMessiahPage->gameFolderValid())
-        {
-            QMessageBox msgBox(this);
-            msgBox.setWindowTitle(tr("Dark Messiah data"));
-            msgBox.setIcon(QMessageBox::Question);
-            if (mDarkMessiahPage->olderDataPresent())
-                msgBox.setText(tr("<b>The Dark Messiah import is from an older version of Brutal Morrowind.</b><br><br>"
-                                  "This version needs a new import. Import now? It takes about a minute. Without "
-                                  "it the game uses Morrowind's animations and the Dark Messiah combat is off."));
-            else
-                msgBox.setText(tr("<b>The Dark Messiah animations are not imported yet.</b><br><br>"
-                                  "Import them now? It takes about a minute. Without them the game uses "
-                                  "Morrowind's animations and the Dark Messiah combat is off."));
-            QPushButton* importButton = msgBox.addButton(tr("Import and play"), QMessageBox::AcceptRole);
-            QPushButton* playButton = msgBox.addButton(tr("Play without"), QMessageBox::DestructiveRole);
-            msgBox.addButton(QMessageBox::Cancel);
-            msgBox.setDefaultButton(importButton);
-            msgBox.exec();
-            if (msgBox.clickedButton() == importButton)
-            {
-                enableDarkMessiahPage();
-                mDarkMessiahPage->startImport(true);
-                return;
-            }
-            if (msgBox.clickedButton() != playButton)
-                return;
-        }
-        else if (!mDarkMessiahPage->skipMissingWarning())
-        {
-            QMessageBox msgBox(this);
-            msgBox.setWindowTitle(tr("Dark Messiah not found"));
-            msgBox.setIcon(QMessageBox::Warning);
-            msgBox.setText(tr("<b>Dark Messiah of Might and Magic was not found.</b><br><br>"
-                              "The game will use Morrowind's animations, and the components that need Dark "
-                              "Messiah animations, sounds or textures will be off. You can select the game "
-                              "folder on the Dark Messiah page."));
-            QCheckBox* dontAsk = new QCheckBox(tr("Do not ask again"), &msgBox);
-            msgBox.setCheckBox(dontAsk);
-            QPushButton* playButton = msgBox.addButton(tr("Play without"), QMessageBox::AcceptRole);
-            msgBox.addButton(QMessageBox::Cancel);
-            msgBox.exec();
-            if (msgBox.clickedButton() != playButton)
-                return;
-            mDarkMessiahPage->setSkipMissingWarning(dontAsk->isChecked());
-            mDarkMessiahPage->saveSettings();
-        }
-    }
-
     launchGame();
 }
 
 void Launcher::MainDialog::launchGame()
 {
     // Launch the game detached
-    if (mGameInvoker->startProcess(QLatin1String("brutalmorrowind"), true))
+    if (mGameInvoker->startProcess(QLatin1String("morrowindwarband"), true))
         return qApp->quit();
 }
 

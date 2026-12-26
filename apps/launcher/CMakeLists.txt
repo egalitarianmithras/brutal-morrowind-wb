@@ -101,4 +101,4 @@ if (MSVC AND PRECOMPILE_HEADERS_WITH_MSVC)
     )
 endif()
 
-set_target_properties(openmw-launcher PROPERTIES OUTPUT_NAME brutalmorrowind-launcher)
+set_target_properties(openmw-launcher PROPERTIES OUTPUT_NAME morrowindwarband-launcher)

@@ -3755,7 +3755,7 @@ namespace MWMechanics
                         }
 
                         // else if (mPtr != getPlayer()) use mAttackType set by AiCombat
-                        // Default mapping keeps Brutal Morrowind's established left->source _R,
+                        // Default mapping keeps Morrowind Warband's established left->source _R,
                         // right/stationary->source _L convention; mBrutalSwapSideAttacks swaps
                         // left/right to match Dark Messiah (left->_L, right->_R). Capture it
                         // once: changing direction during a held windup cannot splice

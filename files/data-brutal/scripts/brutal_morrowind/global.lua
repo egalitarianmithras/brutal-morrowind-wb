@@ -7,7 +7,7 @@ local C = require('scripts.brutal_morrowind.config')
 local S = require('scripts.brutal_morrowind.settings')
 local storage = require('openmw.storage')
 local soundPrefix = 'sound/brutal_dm/'
-assert(type(world.applyObjectImpulse) == 'function', 'Brutal Morrowind requires native dynamic props')
+assert(type(world.applyObjectImpulse) == 'function', 'Morrowind Warband requires native dynamic props')
 local function sendPhysicsAvailability(player)
     player:sendEvent('BrutalPhysicsAvailable', {available = true,
         superKick = type(world.applyNpcSuperKick) == 'function',

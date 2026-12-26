@@ -39,17 +39,17 @@ jobs:
 
     - uses: actions/download-artifact@v5
       with:
-        name: brutalmorrowind-linux-${{ github.sha }}
+        name: morrowindwarband-linux-${{ github.sha }}
         path: dist
 
     - uses: actions/download-artifact@v5
       with:
-        name: brutalmorrowind-windows-2022-${{ github.sha }}
+        name: morrowindwarband-windows-2022-${{ github.sha }}
         path: dist
 
     - uses: actions/download-artifact@v5
       with:
-        name: brutalmorrowind-macos-${{ github.sha }}
+        name: morrowindwarband-macos-${{ github.sha }}
         path: dist
 
     - name: Create or update the draft release
@@ -58,13 +58,13 @@ jobs:
       run: |
         shopt -s nullglob
         assets=(dist/*.tar.gz dist/*.exe dist/*.dmg)
-        title="Brutal Morrowind ${GITHUB_REF_NAME#v}"
+        title="Morrowind Warband ${GITHUB_REF_NAME#v}"
         prerelease=()
         if [[ "${GITHUB_REF_NAME#v}" == *-* ]]; then
           prerelease=(--prerelease)
         fi
         if [[ "$GITHUB_REF_NAME" =~ ^v([0-9]+\.[0-9]+)\.0-rc([0-9]+)$ ]]; then
-          title="Brutal Morrowind ${BASH_REMATCH[1]} RC${BASH_REMATCH[2]}"
+          title="Morrowind Warband ${BASH_REMATCH[1]} RC${BASH_REMATCH[2]}"
         fi
         if draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft); then
           # A rebuilt candidate may update its existing draft. Published

@@ -151,7 +151,7 @@ namespace MWMechanics
         void execute(const MWWorld::Ptr& actor, CharacterController& characterController, float duration,
             bool outOfRange = false);
 
-        /// Run Brutal Morrowind's tactical combat overlay when an external Lua AI disables native AI.
+        /// Run Morrowind Warband's tactical combat overlay when an external Lua AI disables native AI.
         int executeBrutalExternalAI(const MWWorld::Ptr& actor, CharacterController& characterController,
             float duration, const MWBase::LuaManager::ActorControls& luaControls);
 

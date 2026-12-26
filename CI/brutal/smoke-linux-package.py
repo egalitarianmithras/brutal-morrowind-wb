@@ -41,7 +41,7 @@ def main():
                      'PYTHONPATH', 'PYTHONHOME', 'DISPLAY', 'WAYLAND_DISPLAY'):
             env.pop(name, None)
         (root / 'runtime').mkdir(mode=0o700)
-        config = root / 'config/brutalmorrowind'
+        config = root / 'config/morrowindwarband'
         config.mkdir(parents=True)
         (config / 'launcher.cfg').write_text('[General]\nfirstrun=false\n')
         python = package / 'dm-import/python/bin/python3'
@@ -51,8 +51,8 @@ def main():
                         'assert Image.new("RGB", (2, 2)).size == (2, 2)'],
                        cwd=root, env=env, check=True, timeout=30)
         print('PASS standalone Python, NumPy, Pillow and standard native modules', flush=True)
-        for program, argument in [('brutalmorrowind', '--version'), ('brutalmorrowind-iniimporter', '--help'),
-                                  ('brutalmorrowind-navmeshtool', '--help'), ('brutalmorrowind-import', '--help')]:
+        for program, argument in [('morrowindwarband', '--version'), ('morrowindwarband-iniimporter', '--help'),
+                                  ('morrowindwarband-navmeshtool', '--help'), ('morrowindwarband-import', '--help')]:
             for suffix in ('', '.x86_64'):
                 result = subprocess.run([str(package / (program + suffix)), argument], cwd=root,
                                         env=env, capture_output=True, text=True, timeout=30)
@@ -71,7 +71,7 @@ def main():
             game_env = dict(env, DISPLAY=':91', SDL_VIDEODRIVER='x11', LIBGL_ALWAYS_SOFTWARE='1')
             missing_content = '__package_check_missing__.omwgame'
             for suffix in ('', '.x86_64'):
-                result = subprocess.run([str(package / ('brutalmorrowind' + suffix)), '--no-sound',
+                result = subprocess.run([str(package / ('morrowindwarband' + suffix)), '--no-sound',
                                          '--skip-menu', '--content=' + missing_content],
                                         cwd=root, env=game_env, capture_output=True, text=True, timeout=45)
                 output = result.stdout + result.stderr
@@ -80,11 +80,11 @@ def main():
                 if result.returncode != 1 or f'Failed loading {missing_content}: the content file does not exist' not in output \
                         or 'Missing OSG plugin' in output:
                     raise RuntimeError(f'Game startup did not reach the content loader:\n{output}')
-                print(f'PASS game plugins, graphics and resources: brutalmorrowind{suffix}', flush=True)
+                print(f'PASS game plugins, graphics and resources: morrowindwarband{suffix}', flush=True)
             for platform in ('xcb', 'wayland'):
                 gui_env = dict(env, DISPLAY=':91', WAYLAND_DISPLAY='brutal-test', QT_QPA_PLATFORM=platform,
                                QT_DEBUG_PLUGINS='1', WAYLAND_DEBUG='client')
-                for program in ('brutalmorrowind-launcher', 'brutalmorrowind-wizard'):
+                for program in ('morrowindwarband-launcher', 'morrowindwarband-wizard'):
                     for suffix in ('', '.x86_64'):
                         label = f'{program}{suffix} ({platform})'
                         log = root / (program + suffix + '-' + platform + '.log')

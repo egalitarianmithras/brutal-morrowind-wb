@@ -307,7 +307,7 @@ do domyślnych czcionek Morrowind. Zaznacz to pole, jeśli nadal wolisz oryginal
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Brutal Morrowind takes its combat animations, sounds and blood effects from your copy of Dark Messiah of Might and Magic. Nothing is copied from the game folder itself: the importer builds them once in your user data folder.</source>
+        <source>Morrowind Warband takes its combat animations, sounds and blood effects from your copy of Dark Messiah of Might and Magic. Nothing is copied from the game folder itself: the importer builds them once in your user data folder.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -367,7 +367,7 @@ do domyślnych czcionek Morrowind. Zaznacz to pole, jeśli nadal wolisz oryginal
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Imported for an older version of Brutal Morrowind. Import again.</source>
+        <source>Imported for an older version of Morrowind Warband. Import again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -847,7 +847,7 @@ Logi i ustawienia zmienione za pomocą programu uruchamiającego i w grze zostan
         <translation>Umożliwia importowanie danych z oryginalnego silnika</translation>
     </message>
     <message>
-        <source>Brutal Morrowind Launcher</source>
+        <source>Morrowind Warband Launcher</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

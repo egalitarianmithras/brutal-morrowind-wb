@@ -1,4 +1,4 @@
-PageName: Brutal Morrowind
+PageName: Morrowind Warband
 Blank: ''
 "On": 'On'
 "Off": 'Off'
@@ -17,7 +17,7 @@ aggressive: "Risk & Aggression"
 classic: "Classic"
 standard: "Damage & healing"
 damageOnly: "Damage only"
-enabled: Enable Brutal Morrowind
+enabled: Enable Morrowind Warband
 enabledDescription: "Master switch. Individual component choices are preserved."
 allowThirdPerson: Allow third person view
 allowThirdPersonDescription: "Click the mouse wheel to switch views. Temporarily disables first-person components."

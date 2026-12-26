@@ -38,6 +38,6 @@ fragment main {
 technique {
     description = "Dark Messiah adrenaline readiness from locally imported assets";
     version = "1.0";
-    author = "Brutal Morrowind";
+    author = "Morrowind Warband";
     passes = main;
 }

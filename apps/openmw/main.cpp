@@ -85,7 +85,7 @@ bool parseOptions(int argc, char** argv, OMW::Engine& engine, Files::Configurati
 
     Files::PathContainer dataDirs(asPathContainer(variables["data"].as<Files::MaybeQuotedPathContainer>()));
 
-    // Dark Messiah data from brutalmorrowind-import, above the configured data
+    // Dark Messiah data from morrowindwarband-import, above the configured data
     // and below data-local. Without it the game keeps Morrowind's animations.
     const std::filesystem::path& userData = cfgMgr.getUserDataPath();
     if (Misc::DarkMessiahData::isReady(userData))

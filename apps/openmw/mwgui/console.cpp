@@ -231,7 +231,7 @@ namespace MWGui
         else
             print(mConsoleMode + " " + command + "\n");
 
-        // Brutal Morrowind: "adrenaline [amount]" (fill or set the gauge) is a player Lua command.
+        // Morrowind Warband: "adrenaline [amount]" (fill or set the gauge) is a player Lua command.
         const bool brutalCommand = Misc::StringUtils::ciEqual(command, "adrenaline")
             || Misc::StringUtils::ciStartsWith(command, "adrenaline ");
         if (!mConsoleMode.empty() || brutalCommand

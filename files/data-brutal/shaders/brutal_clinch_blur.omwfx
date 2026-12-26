@@ -67,6 +67,6 @@ fragment display(rt1=BrutalClinchCurrent) {
 technique {
     description = "Dark Messiah break-parry temporal history adapted to OpenMW";
     version = "1.0";
-    author = "Brutal Morrowind";
+    author = "Morrowind Warband";
     passes = accumulate, remember, display;
 }

@@ -2,7 +2,7 @@ if (NOT DEFINED OPENMW_RESOURCES_ROOT)
     return()
 endif()
 
-# The Brutal Morrowind scripts, translations, post-processing shaders and
+# The Morrowind Warband scripts, translations, post-processing shaders and
 # textures. They go into vfs-mw next to OpenMW's own game scripts, and their
 # script list is appended to builtin.omwscripts (see files/data-mw), so the
 # mod is always loaded. Each feature has its own switch in the mod settings.

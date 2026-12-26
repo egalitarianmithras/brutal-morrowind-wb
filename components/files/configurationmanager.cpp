@@ -22,9 +22,9 @@ namespace Files
     namespace
     {
 #if defined(_WIN32) || defined(__WINDOWS__)
-        constexpr auto sApplicationName = "Brutal Morrowind";
+        constexpr auto sApplicationName = "Morrowind Warband";
 #else
-        constexpr auto sApplicationName = "brutalmorrowind";
+        constexpr auto sApplicationName = "morrowindwarband";
 #endif
 
         using GetPath = const std::filesystem::path& (Files::FixedPath<>::*)() const;

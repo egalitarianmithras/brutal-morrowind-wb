@@ -21,7 +21,10 @@ local function isWerewolfAttack(attack)
 end
 local function cutChance(attack, headBonus)
     if isPoweredFinisher(attack) then return CHANCE end
-    local key = attack.brutalCharged == true and 'normalDismembermentChance' or 'fastAttackDismembermentChance'
+    local warband = attack.attacker and attack.attacker:isValid()
+        and types.Actor.getWarbandDirection(attack.attacker) ~= nil
+    local key = (warband or attack.brutalCharged == true) and 'normalDismembermentChance'
+        or 'fastAttackDismembermentChance'
     local pct = settings.get(key)
     if type(pct) ~= 'number' or pct <= 0 then return 0 end
     local chance = pct / 100

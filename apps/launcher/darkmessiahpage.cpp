@@ -216,7 +216,7 @@ Launcher::DarkMessiahPage::DarkMessiahPage(
 
     auto* gameBox = new QGroupBox(tr("Dark Messiah of Might and Magic"), this);
     auto* gameLayout = new QVBoxLayout(gameBox);
-    auto* intro = new QLabel(tr("Brutal Morrowind takes its combat animations, sounds and blood effects from your "
+    auto* intro = new QLabel(tr("Morrowind Warband takes its combat animations, sounds and blood effects from your "
                                 "copy of Dark Messiah of Might and Magic. Nothing is copied from the game folder "
                                 "itself: the importer builds them once in your user data folder."),
         gameBox);
@@ -436,9 +436,9 @@ QString Launcher::DarkMessiahPage::morrowindDataFolder() const
 QString Launcher::DarkMessiahPage::importerProgram() const
 {
 #ifdef Q_OS_WIN
-    return QCoreApplication::applicationDirPath() + "/brutalmorrowind-import.exe";
+    return QCoreApplication::applicationDirPath() + "/morrowindwarband-import.exe";
 #else
-    return QCoreApplication::applicationDirPath() + "/brutalmorrowind-import";
+    return QCoreApplication::applicationDirPath() + "/morrowindwarband-import";
 #endif
 }
 
@@ -480,7 +480,7 @@ void Launcher::DarkMessiahPage::updateStatus()
         mDataStatus->setText(tr("Imported and ready: %1").arg(Files::pathToQString(root)));
     else
         mDataStatus->setText(olderDataPresent()
-                ? tr("Imported for an older version of Brutal Morrowind. Import again.")
+                ? tr("Imported for an older version of Morrowind Warband. Import again.")
                 : tr("Not imported yet. The import takes about a minute."));
     if (!importRunning())
     {

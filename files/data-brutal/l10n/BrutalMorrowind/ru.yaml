@@ -1,4 +1,4 @@
-PageName: Brutal Morrowind
+PageName: Morrowind Warband
 Blank: ''
 "On": Вкл
 "Off": Выкл
@@ -17,7 +17,7 @@ aggressive: "Риск и агрессия"
 classic: "Классический"
 standard: "Урон и лечение"
 damageOnly: "Только урон"
-enabled: Включить Brutal Morrowind
+enabled: Включить Morrowind Warband
 enabledDescription: "Общий выключатель. Выбор отдельных компонентов сохраняется."
 allowThirdPerson: Разрешить вид от третьего лица
 allowThirdPersonDescription: "Смена вида — нажатие колёсика мыши. Временно отключает компоненты первого лица."

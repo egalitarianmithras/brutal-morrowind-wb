@@ -305,8 +305,8 @@ to default Morrowind fonts. Check this box if you still prefer original fonts ov
         <translation>Dark Messiah of Might and Magic</translation>
     </message>
     <message>
-        <source>Brutal Morrowind takes its combat animations, sounds and blood effects from your copy of Dark Messiah of Might and Magic. Nothing is copied from the game folder itself: the importer builds them once in your user data folder.</source>
-        <translation>Brutal Morrowind берёт боевые анимации, звуки и эффекты крови из вашей копии Dark Messiah of Might and Magic. Из папки игры ничего не копируется как есть: импортёр один раз собирает их в вашей папке пользовательских данных.</translation>
+        <source>Morrowind Warband takes its combat animations, sounds and blood effects from your copy of Dark Messiah of Might and Magic. Nothing is copied from the game folder itself: the importer builds them once in your user data folder.</source>
+        <translation>Morrowind Warband берёт боевые анимации, звуки и эффекты крови из вашей копии Dark Messiah of Might and Magic. Из папки игры ничего не копируется как есть: импортёр один раз собирает их в вашей папке пользовательских данных.</translation>
     </message>
     <message>
         <source>Dark Messiah folder (VPK, GCF or extracted mm resources)</source>
@@ -409,8 +409,8 @@ to default Morrowind fonts. Check this box if you still prefer original fonts ov
         <translation>Старый импорт удалён: %1</translation>
     </message>
     <message>
-        <source>Imported for an older version of Brutal Morrowind. Import again.</source>
-        <translation>Импортировано для более старой версии Brutal Morrowind. Импортируйте заново.</translation>
+        <source>Imported for an older version of Morrowind Warband. Import again.</source>
+        <translation>Импортировано для более старой версии Morrowind Warband. Импортируйте заново.</translation>
     </message>
     <message>
         <source>Not imported yet. The import takes about a minute.</source>
@@ -773,8 +773,8 @@ to default Morrowind fonts. Check this box if you still prefer original fonts ov
         <translation>Данные Dark Messiah</translation>
     </message>
     <message>
-        <source>&lt;b&gt;The Dark Messiah import is from an older version of Brutal Morrowind.&lt;/b&gt;&lt;br&gt;&lt;br&gt;This version needs a new import. Import now? It takes about a minute. Without it the game uses Morrowind&apos;s animations and the Dark Messiah combat is off.</source>
-        <translation>&lt;b&gt;Импорт Dark Messiah сделан для более старой версии Brutal Morrowind.&lt;/b&gt;&lt;br&gt;&lt;br&gt;Для этой версии нужен новый импорт. Импортировать сейчас? Это займёт около минуты. Без него игра использует анимации Morrowind, а бой Dark Messiah выключен.</translation>
+        <source>&lt;b&gt;The Dark Messiah import is from an older version of Morrowind Warband.&lt;/b&gt;&lt;br&gt;&lt;br&gt;This version needs a new import. Import now? It takes about a minute. Without it the game uses Morrowind&apos;s animations and the Dark Messiah combat is off.</source>
+        <translation>&lt;b&gt;Импорт Dark Messiah сделан для более старой версии Morrowind Warband.&lt;/b&gt;&lt;br&gt;&lt;br&gt;Для этой версии нужен новый импорт. Импортировать сейчас? Это займёт около минуты. Без него игра использует анимации Morrowind, а бой Dark Messiah выключен.</translation>
     </message>
     <message>
         <source>&lt;b&gt;The Dark Messiah animations are not imported yet.&lt;/b&gt;&lt;br&gt;&lt;br&gt;Import them now? It takes about a minute. Without them the game uses Morrowind&apos;s animations and the Dark Messiah combat is off.</source>
@@ -899,8 +899,8 @@ Logs and settings changed through the launcher and in-game will be saved here.</
         <translation>Экран</translation>
     </message>
     <message>
-        <source>Brutal Morrowind Launcher</source>
-        <translation>Лаунчер Brutal Morrowind</translation>
+        <source>Morrowind Warband Launcher</source>
+        <translation>Лаунчер Morrowind Warband</translation>
     </message>
 </context>
 <context>

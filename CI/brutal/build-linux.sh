@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the Brutal Morrowind Linux package inside the CI/brutal/linux.Containerfile image.
+# Build the Morrowind Warband Linux package inside the CI/brutal/linux.Containerfile image.
 #   build-linux.sh [WORK_DIR] [OUTPUT_DIR]
 # The package is a folder with the programs (<name>.x86_64 plus a shell wrapper
 # <name>), lib/ with the bundled

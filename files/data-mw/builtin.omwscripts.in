@@ -10,5 +10,5 @@ MENU: scripts/omw/music/settings.lua
 PLAYER: scripts/omw/playerskillhandlers.lua
 LOAD: scripts/omw/esmfallbacks.lua
 
-# Brutal Morrowind
+# Morrowind Warband
 @BRUTAL_SCRIPTS@

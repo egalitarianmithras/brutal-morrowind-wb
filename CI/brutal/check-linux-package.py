@@ -29,7 +29,7 @@ def main():
         expected_revision = environment.get('BRUTAL_EXPECTED_REVISION')
         if expected_revision and revision[1] != expected_revision:
             failures.append(f'Package revision {revision[1]} does not match {expected_revision}')
-        result = subprocess.run([str(package / 'brutalmorrowind.x86_64'), '--version'],
+        result = subprocess.run([str(package / 'morrowindwarband.x86_64'), '--version'],
                                 env=environment, text=True, capture_output=True)
         if result.returncode or f'Revision: {revision[1][:10]}' not in result.stdout:
             failures.append('Executable revision does not match resources/version')

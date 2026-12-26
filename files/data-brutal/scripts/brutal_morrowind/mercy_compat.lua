@@ -1,7 +1,7 @@
 -- Compatibility bridge for Mercy: CAO (and similar OpenMW Lua combat AI overhauls).
 -- Runs with zero per-frame overhead when Mercy: CAO is not installed.
 -- Coordinates Mercy's non-fighting states (STAND_GROUND, MERCY, RETREAT, HIDE, custom casts)
--- and pick-only Magic Windows with Brutal Morrowind's C++ tactical combat overlay without
+-- and pick-only Magic Windows with Morrowind Warband's C++ tactical combat overlay without
 -- modifying Mercy itself.
 local I = require('openmw.interfaces')
 local omwself = require('openmw.self')

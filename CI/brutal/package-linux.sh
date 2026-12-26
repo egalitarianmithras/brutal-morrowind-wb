@@ -8,7 +8,7 @@ OUT="$(realpath -m "$2")"
 DEPS=/opt/deps
 VERSION="$(cat "$WORK/build/brutal-version.txt")"
 [[ -n "$VERSION" ]] || { echo "Missing configured package version" >&2; exit 1; }
-NAME="BrutalMorrowind-$VERSION-Linux-64Bit"
+NAME="MorrowindWarband-$VERSION-Linux-64Bit"
 mkdir -p "$OUT"
 
 PKG="$WORK/$NAME"
@@ -16,8 +16,8 @@ rm -rf "$PKG"
 mkdir -p "$PKG/lib/osgPlugins-3.6.5" "$PKG/plugins" "$PKG/desktop files"
 
 # Programs and their wrappers.
-QT_PROGRAMS=(brutalmorrowind-launcher brutalmorrowind-wizard)
-PROGRAMS=(brutalmorrowind brutalmorrowind-iniimporter brutalmorrowind-navmeshtool "${QT_PROGRAMS[@]}")
+QT_PROGRAMS=(morrowindwarband-launcher morrowindwarband-wizard)
+PROGRAMS=(morrowindwarband morrowindwarband-iniimporter morrowindwarband-navmeshtool "${QT_PROGRAMS[@]}")
 wrapper() { # program extra-environment
     cat > "$PKG/$1" <<EOF
 #!/bin/sh
@@ -48,8 +48,8 @@ for program in "${PROGRAMS[@]}"; do
     wrapper "$program" "$environment"
 done
 # The importer runs its own Python, which must not see the game's libraries.
-cp "$WORK/build/brutalmorrowind-import" "$PKG/brutalmorrowind-import.x86_64"
-wrapper brutalmorrowind-import 'unset LD_LIBRARY_PATH QT_PLUGIN_PATH'
+cp "$WORK/build/morrowindwarband-import" "$PKG/morrowindwarband-import.x86_64"
+wrapper morrowindwarband-import 'unset LD_LIBRARY_PATH QT_PLUGIN_PATH'
 cp -r "$WORK/build/dm-import" "$PKG/dm-import"
 rm -f "$PKG/dm-import/python/.copied"
 # The MDL readers use SourceIO's Python modules. Its unused Blender native
@@ -63,8 +63,8 @@ EOF
 
 cp "$WORK/build/openmw.cfg" "$WORK/build/defaults.bin" "$WORK/build/gamecontrollerdb.txt" "$PKG/"
 cp -r "$WORK/build/resources" "$PKG/"
-cp "$SRC/files/launcher/images/openmw.png" "$PKG/brutalmorrowind.png"
-cp "$WORK/build/brutalmorrowind.desktop" "$PKG/desktop files/"
+cp "$SRC/files/launcher/images/openmw.png" "$PKG/morrowindwarband.png"
+cp "$WORK/build/morrowindwarband.desktop" "$PKG/desktop files/"
 cp "$SRC/README.md" "$SRC/LICENSE" "$SRC/CHANGELOG.md" "$SRC/AUTHORS.md" "$PKG/"
 [[ -f "$SRC/CREDITS.md" ]] && cp "$SRC/CREDITS.md" "$PKG/"
 cp "$SRC/CI/brutal/README.packagecontents.txt" "$PKG/"

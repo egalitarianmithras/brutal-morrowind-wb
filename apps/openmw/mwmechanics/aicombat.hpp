@@ -180,7 +180,7 @@ namespace MWMechanics
         bool execute(const MWWorld::Ptr& actor, CharacterController& characterController, AiState& state,
             float duration) override;
 
-        /// Run Brutal Morrowind's tactical combat overlay (pickup, bow kick, active guard,
+        /// Run Morrowind Warband's tactical combat overlay (pickup, bow kick, active guard,
         /// reactive dodges/counters, and 1H special attack interception) when an external Lua AI
         /// (e.g. Mercy: CAO) owns locomotion and attack pacing via enableAI(false).
         /// Returns the control lock level: 0 none, 1 block attack (missile guard),

@@ -11,7 +11,7 @@ MOUNT="$(mktemp -d)"
 hdiutil attach "$DMG" -mountpoint "$MOUNT" -nobrowse -readonly > /dev/null
 trap 'hdiutil detach "$MOUNT" > /dev/null || true' EXIT
 
-EXPECTED_PACKAGE_FILES=('AUTHORS.md' 'Applications' 'BrutalMorrowind.app' 'CHANGELOG.md' 'LICENSE' 'README.md')
+EXPECTED_PACKAGE_FILES=('AUTHORS.md' 'Applications' 'MorrowindWarband.app' 'CHANGELOG.md' 'LICENSE' 'README.md')
 PACKAGE_FILES=$(ls "$MOUNT" | LC_ALL=C sort)
 
 if ! DIFF=$(diff <(printf "%s\n" "${EXPECTED_PACKAGE_FILES[@]}") <(printf "%s\n" "${PACKAGE_FILES[@]}")); then
@@ -20,9 +20,9 @@ if ! DIFF=$(diff <(printf "%s\n" "${EXPECTED_PACKAGE_FILES[@]}") <(printf "%s\n"
   exit 1
 fi
 
-APP="$MOUNT/BrutalMorrowind.app"
-for file in MacOS/brutalmorrowind MacOS/brutalmorrowind-launcher MacOS/brutalmorrowind-wizard \
-    MacOS/brutalmorrowind-import Resources/dm-import/dm_import.py Resources/dm-import/python/bin/python3; do
+APP="$MOUNT/MorrowindWarband.app"
+for file in MacOS/morrowindwarband MacOS/morrowindwarband-launcher MacOS/morrowindwarband-wizard \
+    MacOS/morrowindwarband-import Resources/dm-import/dm_import.py Resources/dm-import/python/bin/python3; do
   if [[ ! -f "$APP/Contents/$file" ]]; then
     echo "Missing Contents/$file" >&2
     exit 1
@@ -31,7 +31,7 @@ done
 
 codesign --verify --deep --strict "$APP"
 python3 "$HERE/brutal/check-macos-package.py" "$APP" --minimum-macos 15.0
-"$APP/Contents/MacOS/brutalmorrowind-import" --recipe
+"$APP/Contents/MacOS/morrowindwarband-import" --recipe
 PYTHONPATH="$APP/Contents/Resources/dm-import/third_party" \
     "$APP/Contents/Resources/dm-import/python/bin/python3" -c \
     'from SourceIO.library.models.mdl.structs.header import MdlHeaderV44; from SourceIO.library.models.vvd import Vvd; from SourceIO.library.utils import MemoryBuffer; import numpy; from PIL import Image; print("Bundled importer readers ready")'

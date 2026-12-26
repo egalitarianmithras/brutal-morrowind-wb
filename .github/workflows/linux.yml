@@ -84,7 +84,7 @@ jobs:
 
     - name: Test the package on clean desktop runtimes
       run: |
-        package="$(find "$PWD/build-linux" -maxdepth 1 -type d -name 'BrutalMorrowind-*-Linux-64Bit' -print -quit)"
+        package="$(find "$PWD/build-linux" -maxdepth 1 -type d -name 'MorrowindWarband-*-Linux-64Bit' -print -quit)"
         test -n "$package"
         for runtime in ubuntu:24.04 fedora:45; do
           docker build --file CI/brutal/linux-runtime.Containerfile \
@@ -95,5 +95,5 @@ jobs:
     - name: Store the package
       uses: actions/upload-artifact@v6
       with:
-        name: brutalmorrowind-linux-${{ github.sha }}
+        name: morrowindwarband-linux-${{ github.sha }}
         path: ${{ github.workspace }}/dist/*.tar.gz

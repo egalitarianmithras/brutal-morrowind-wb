@@ -1,4 +1,4 @@
-# Build environment for the Brutal Morrowind Linux package: Debian 13 with its
+# Build environment for the Morrowind Warband Linux package: Debian 13 with its
 # GCC and Qt 6.8, plus SDL2, OpenAL, Bullet, MyGUI, the OpenMW OpenSceneGraph
 # fork and FFmpeg built at pinned versions (build-deps.sh, into /opt/deps).
 # Used locally with podman and by GitHub Actions.

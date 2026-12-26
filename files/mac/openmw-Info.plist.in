@@ -7,15 +7,15 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>English</string>
 	<key>CFBundleExecutable</key>
-	<string>brutalmorrowind-launcher</string>
+	<string>morrowindwarband-launcher</string>
 	<key>CFBundleIdentifier</key>
-	<string>io.github.brutalmorrowind</string>
+	<string>io.github.morrowindwarband</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleLongVersionString</key>
 	<string></string>
 	<key>CFBundleName</key>
-	<string>Brutal Morrowind</string>
+	<string>Morrowind Warband</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleSignature</key>

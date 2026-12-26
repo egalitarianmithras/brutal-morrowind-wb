@@ -107,7 +107,7 @@
 -- @field [parent=#Actor] #STANCE STANCE
 
 ---
--- Brutal Morrowind engine extension: add a world-space velocity delta.
+-- Morrowind Warband engine extension: add a world-space velocity delta.
 -- Only available to the actor's own local script. Queued until the next physics
 -- step. Units are game units/second; this API has no physical mass parameter.
 -- Rejects non-finite vectors and individual deltas longer than 2000 units/s.

@@ -50,7 +50,7 @@ endif()
 
 file(READ "${builtinBase}" BUILTIN_SCRIPTS)
 
-# Brutal Morrowind scripts load after the game scripts above.
+# Morrowind Warband scripts load after the game scripts above.
 set(brutalScripts "${CMAKE_CURRENT_SOURCE_DIR}/../data-brutal/brutal-morrowind.omwscripts")
 if (NOT CMAKE_GENERATOR MATCHES "Ninja")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${brutalScripts}")

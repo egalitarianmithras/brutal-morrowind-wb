@@ -164,10 +164,10 @@ jobs:
         mount="$(mktemp -d)"
         hdiutil attach dist/*.dmg -mountpoint "$mount" -nobrowse -readonly > /dev/null
         trap 'hdiutil detach "$mount" > /dev/null || true' EXIT
-        app="$mount/BrutalMorrowind.app/Contents"
+        app="$mount/MorrowindWarband.app/Contents"
         revision="$(sed -n '2p' "$app/Resources/resources/version")"
         test "$revision" = "$BRUTAL_EXPECTED_REVISION"
-        "$app/MacOS/brutalmorrowind" --version | tee package-version.txt
+        "$app/MacOS/morrowindwarband" --version | tee package-version.txt
         grep -F "${BRUTAL_EXPECTED_REVISION:0:10}" package-version.txt
         /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist"
         /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Info.plist"
@@ -175,5 +175,5 @@ jobs:
     - name: Store the package
       uses: actions/upload-artifact@v6
       with:
-        name: brutalmorrowind-macos-${{ github.sha }}
+        name: morrowindwarband-macos-${{ github.sha }}
         path: ${{ github.workspace }}/dist/*.dmg

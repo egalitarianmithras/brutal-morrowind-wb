@@ -275,4 +275,4 @@ if (WIN32 AND BUILD_OPENMW)
     INSTALL(TARGETS openmw RUNTIME DESTINATION ".")
 endif()
 
-set_target_properties(openmw PROPERTIES OUTPUT_NAME brutalmorrowind)
+set_target_properties(openmw PROPERTIES OUTPUT_NAME morrowindwarband)

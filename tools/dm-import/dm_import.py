@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the Brutal Morrowind animation and effect data from the two installed games.
+"""Build the Morrowind Warband animation and effect data from the two installed games.
 
     dm-import --dark-messiah <dir> --morrowind <dir> --output <dir> [--language <code>]
 

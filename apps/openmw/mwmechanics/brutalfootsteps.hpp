@@ -6,7 +6,7 @@ namespace MWWorld
     class Ptr;
 }
 
-// Dark Messiah footsteps, from the table and sounds brutalmorrowind-import writes
+// Dark Messiah footsteps, from the table and sounds morrowindwarband-import writes
 // (brutal/footsteps.txt, sound/brutal_dm/steps/). The player steps by surface and gait;
 // NPCs by footwear, like Dark Messiah's guard and villager.
 namespace MWMechanics::BrutalFootsteps

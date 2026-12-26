@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Build the Brutal Morrowind macOS package (Apple Silicon).
+# Build the Morrowind Warband macOS package (Apple Silicon).
 #   build-macos.sh [WORK_DIR] [OUTPUT_DIR]
 # Needs the dependencies from CI/before_install.macos.sh: the arm64 vcpkg bundle
 # in /tmp/openmw-deps and Homebrew qt@6. The package is a .dmg with
-# BrutalMorrowind.app; the importer and its Python runtime are inside the app.
+# MorrowindWarband.app; the importer and its Python runtime are inside the app.
 set -euo pipefail
 SRC="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 WORK="${1:-$SRC/build-macos}"
@@ -37,7 +37,7 @@ fi
 
 # Resources, the importer and the app bundle are staged afresh, so files removed
 # from the source do not linger in a reused build directory.
-rm -rf "$WORK/build/resources" "$WORK/build/tools/dm-import/stage" "$WORK/build/BrutalMorrowind.app" \
+rm -rf "$WORK/build/resources" "$WORK/build/tools/dm-import/stage" "$WORK/build/MorrowindWarband.app" \
     "$WORK/build/_CPack_Packages"
 launcher=()
 [[ -n "${CCACHE_DIR:-}" ]] && launcher=(-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
@@ -60,7 +60,7 @@ cmake --build "$WORK/build" --parallel "$JOBS"
 # io_scene_mw's Intel-only optional Blender accelerators cannot be loaded by
 # the bundled arm64 interpreter; the Python readers/writers work without them.
 for importer in "$WORK/build/tools/dm-import/stage" \
-    "$WORK/build/BrutalMorrowind.app/Contents/Resources/dm-import"; do
+    "$WORK/build/MorrowindWarband.app/Contents/Resources/dm-import"; do
     rm -rf "$importer/third_party/SourceIO/library/utils/pylib" \
         "$importer/third_party/io_scene_mw/lib/es3/utils/macos/x86_64"
 done

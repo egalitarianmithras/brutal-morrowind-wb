@@ -10,7 +10,7 @@
 #include <string_view>
 #include <vector>
 
-// Data that brutalmorrowind-import builds from the user's own Dark Messiah and
+// Data that morrowindwarband-import builds from the user's own Dark Messiah and
 // Morrowind files. It lives in the user data directory, one folder per recipe,
 // and is used only when its readiness marker names the recipe of this build.
 namespace Misc::DarkMessiahData

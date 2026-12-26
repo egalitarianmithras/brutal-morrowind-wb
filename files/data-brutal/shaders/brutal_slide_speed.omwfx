@@ -64,6 +64,6 @@ fragment main {
 technique {
     description = "Authored peripheral slide speed streaks";
     version = "1.0";
-    author = "Brutal Morrowind";
+    author = "Morrowind Warband";
     passes = main;
 }

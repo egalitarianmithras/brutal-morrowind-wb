@@ -37,7 +37,7 @@ namespace Version
 
     std::string getOpenmwVersionDescription()
     {
-        std::string str = "Brutal Morrowind ";
+        std::string str = "Morrowind Warband ";
         str += getBrutalVersion();
         str += " (OpenMW ";
         str += getVersion();

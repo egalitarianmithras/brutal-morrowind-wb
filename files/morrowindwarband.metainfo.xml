@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
- <id>brutalmorrowind</id>
+ <id>morrowindwarband</id>
  <metadata_license>CC0-1.0</metadata_license>
  <project_license>GPL-3.0-or-later</project_license>
- <name>Brutal Morrowind</name>
+ <name>Morrowind Warband</name>
  <summary>Morrowind with Dark Messiah style melee combat</summary>
  <description>
   <p>
-  Brutal Morrowind is a fork of the OpenMW engine that brings Dark Messiah of
+  Morrowind Warband is a fork of the OpenMW engine that brings Dark Messiah of
   Might and Magic style first-person melee combat to Morrowind: kicks, ragdolls,
   slides, parries, finishers and adrenaline.
   </p>
@@ -15,9 +15,9 @@
   You need your own copies of Morrowind and Dark Messiah of Might and Magic.
   </p>
  </description>
- <launchable type="desktop-id">brutalmorrowind.desktop</launchable>
- <developer id="brutalmorrowind">
-   <name>Brutal Morrowind contributors</name>
+ <launchable type="desktop-id">morrowindwarband.desktop</launchable>
+ <developer id="morrowindwarband">
+   <name>Morrowind Warband contributors</name>
  </developer>
  <releases>
   <release version="@BRUTAL_VERSION@" date="@OPENMW_VERSION_COMMITDATE@"/>

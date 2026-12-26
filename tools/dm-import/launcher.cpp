@@ -1,4 +1,4 @@
-// brutalmorrowind-import: runs the Dark Messiah importer with the Python runtime
+// morrowindwarband-import: runs the Dark Messiah importer with the Python runtime
 // installed next to it (dm-import/python), passing its arguments, standard
 // streams and exit code through. Without a bundled runtime it uses
 // BRUTAL_IMPORT_PYTHON or python3 from PATH, which is how development builds run.
@@ -111,7 +111,7 @@ int main(int argc, char** argv)
     }
     if (!std::filesystem::is_regular_file(script))
     {
-        std::cerr << "brutalmorrowind-import: missing " << script.string() << std::endl;
+        std::cerr << "morrowindwarband-import: missing " << script.string() << std::endl;
         return 1;
     }
 
@@ -151,7 +151,7 @@ int main(int argc, char** argv)
     if (!CreateProcessW(bundled ? python.wstring().c_str() : nullptr, commandLine.data(), nullptr, nullptr, TRUE,
             CREATE_SUSPENDED, nullptr, nullptr, &startup, &process))
     {
-        std::wcerr << L"brutalmorrowind-import: cannot start " << python.wstring() << L" (error " << GetLastError()
+        std::wcerr << L"morrowindwarband-import: cannot start " << python.wstring() << L" (error " << GetLastError()
                    << L")" << std::endl;
         return 1;
     }
@@ -188,7 +188,7 @@ int main(int argc, char** argv)
         arguments.push_back(argv[i]);
     arguments.push_back(nullptr);
     execvp(arguments[0], arguments.data());
-    std::cerr << "brutalmorrowind-import: cannot start " << pythonPath << std::endl;
+    std::cerr << "morrowindwarband-import: cannot start " << pythonPath << std::endl;
     return 1;
 #endif
 }

@@ -18,6 +18,7 @@
 #include "../mwbase/windowmanager.hpp"
 #include "../mwbase/world.hpp"
 #include "../mwmechanics/brutaloptions.hpp"
+#include "../mwmechanics/warbandcombat.hpp"
 #include "../mwmechanics/creaturestats.hpp"
 #include "../mwmechanics/drawstate.hpp"
 #include "../mwmechanics/weapontype.hpp"
@@ -646,7 +647,9 @@ namespace MWInput
                             || (MWMechanics::brutalPairedWeapon(type)
                                 && MWBase::Environment::get().getMechanicsManager()->isReadyToBlock(player))));
                 if (stats.getDrawState() == MWMechanics::DrawState::Weapon && !stats.isDead() && !stats.isParalyzed()
-                    && ((shield && Settings::game().mPlayerActiveShieldBlock)
+                    && ((shield && (MWMechanics::Warband::enabled() || Settings::game().mPlayerActiveShieldBlock))
+                        || (!shield && MWMechanics::Warband::enabled()
+                            && MWMechanics::getWeaponType(type)->mWeaponClass == ESM::WeaponType::Melee)
                         || (!shield && parryWeapon && Settings::game().mDarkMessiahSwordParry)))
                     return;
             }

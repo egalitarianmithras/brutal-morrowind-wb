@@ -22,6 +22,7 @@
 #include "actorutil.hpp"
 #include "brutaloptions.hpp"
 #include "brutalstamina.hpp"
+#include "warbandcombat.hpp"
 #include "character.hpp"
 #include "creaturestats.hpp"
 #include "damagesourcetype.hpp"
@@ -117,7 +118,7 @@ namespace MWMechanics
         if (player != getPlayer() || opponent == player || opponent.isEmpty() || mSwordClinch)
             return false;
         const auto& playerStats = player.getClass().getCreatureStats(player);
-        if (!Settings::game().mBrutalClinch || !playerStats.mBrutalClinchEnabled || !Settings::game().mDarkMessiahSwordParry || !brutalDmFirstPerson())
+        if (Warband::enabled() || !Settings::game().mBrutalClinch || !playerStats.mBrutalClinchEnabled || !Settings::game().mDarkMessiahSwordParry || !brutalDmFirstPerson())
             return false;
         auto world = MWBase::Environment::get().getWorld();
         const double now = world->getTimeManager()->getSimulationTime();

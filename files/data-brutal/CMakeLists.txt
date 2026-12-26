@@ -39,6 +39,7 @@ set(BRUTAL_DATA_FILES
     scripts/brutal_morrowind/slide.lua
     scripts/brutal_morrowind/slide_speed_fx.lua
     scripts/brutal_morrowind/stamina.lua
+    scripts/brutal_morrowind/warband_hud.lua
     shaders/brutal_adrenaline.omwfx
     shaders/brutal_clinch_blur.omwfx
     shaders/brutal_slide_speed.omwfx

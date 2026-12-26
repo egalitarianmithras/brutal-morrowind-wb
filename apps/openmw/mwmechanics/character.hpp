@@ -296,6 +296,9 @@ namespace MWMechanics
         bool mBrutalAttackCancelled = false; // Wait for Use up after a block cancellation.
         bool mBrutalCancelBlockHeld = false;
         std::uint64_t mBrutalAcceptedStrikes = 0;
+        float mWarbandLookYaw = 0.f; // Decaying sum of recent look input.
+        float mWarbandLookPitch = 0.f;
+        int mWarbandLookDir = 0; // Warband::Direction
         float mBrutalFallPeakZ{ 0.f };
         bool mBrutalFallReleased{ false }; // A short tap still finishes the minimum raise.
         bool mBrutalFallPreview = false; // Airborne preparation before the quick/heavy decision.

@@ -23,6 +23,7 @@
 
 #include "../mwphysics/creaturerig.hpp"
 #include "../mwmechanics/brutaloptions.hpp"
+#include "../mwmechanics/warbandcombat.hpp"
 #include "../mwphysics/playerkinetics.hpp"
 
 #include <array>
@@ -2120,7 +2121,7 @@ namespace MWMechanics
     bool CharacterController::canPlayGroundFinisher() const
     {
         const auto& settings = Settings::game();
-        if (mPtr != getPlayer() || !settings.mBrutalGroundFinisher || !brutalDmFirstPerson()
+        if (Warband::enabled() || mPtr != getPlayer() || !settings.mBrutalGroundFinisher || !brutalDmFirstPerson()
             || (mPtr.getClass().isNpc() && mPtr.getClass().getNpcStats(mPtr).isWerewolf())
             || mWeapon.isEmpty() || getWeaponType(mWeaponType)->mWeaponClass != ESM::WeaponType::Melee
             || mWeapon.getType() != ESM::Weapon::sRecordId || !mAnimation)
@@ -2408,7 +2409,7 @@ namespace MWMechanics
     bool CharacterController::canPlayBackstab(bool executing) const
     {
         const auto& settings = Settings::game();
-        if (mPtr != getPlayer() || !settings.mBrutalBackstab || !brutalDmFirstPerson() || !mAnimation
+        if (Warband::enabled() || mPtr != getPlayer() || !settings.mBrutalBackstab || !brutalDmFirstPerson() || !mAnimation
             || (mPtr.getClass().isNpc() && mPtr.getClass().getNpcStats(mPtr).isWerewolf())
             || mWeapon.isEmpty() || mWeapon.getType() != ESM::Weapon::sRecordId
             || mWeaponType != ESM::Weapon::ShortBladeOneHand || !hasBrutalOffhandDagger())
@@ -3723,7 +3724,13 @@ namespace MWMechanics
                         }
                         else if (mPtr == getPlayer())
                         {
-                            if (Settings::game().mBestAttack)
+                            if (Warband::enabled())
+                            {
+                                mAttackType = mWarbandLookDir == Warband::Up ? "chop"
+                                    : mWarbandLookDir == Warband::Down       ? "thrust"
+                                                                             : "slash";
+                            }
+                            else if (Settings::game().mBestAttack)
                             {
                                 if (!mWeapon.isEmpty() && mWeapon.getType() == ESM::Weapon::sRecordId)
                                 {
@@ -3754,8 +3761,9 @@ namespace MWMechanics
                         // once: changing direction during a held windup cannot splice
                         // into the opposite release or reverse its hit metadata.
                         const float sideMove = cls.getMovementSettings(mPtr).mPosition[0];
-                        const bool selectSlashRight = Settings::game().mBrutalSwapSideAttacks
-                            ? sideMove > .1f : sideMove < -.1f;
+                        const bool selectSlashRight = Warband::enabled() ? mWarbandLookDir == Warband::Right
+                            : Settings::game().mBrutalSwapSideAttacks    ? sideMove > .1f
+                                                                         : sideMove < -.1f;
                         stats.mBrutalSlashRight = mPtr == getPlayer()
                             && (mCurrentWeapon == "weapononehand" || usesBrutalPairedWeapon())
                             && !stats.mBrutalSlideAttack && mAttackType == "slash"
@@ -3766,6 +3774,14 @@ namespace MWMechanics
                             && mAnimation->getTextKeyTime(mCurrentWeapon + ": slashright max attack") >= 0.f
                             && mAnimation->getTextKeyTime(mCurrentWeapon + ": slashright hit") >= 0.f;
                         mBrutalNeutralAttack = false;
+                        if (Warband::enabled())
+                        {
+                            // NPC swings have one animation for both sides, so either side guard stops them.
+                            cls.getCreatureStats(mPtr).mWarbandAttackDir = mAttackType == "chop" ? Warband::Up
+                                : mAttackType == "thrust"                                        ? Warband::Down
+                                : mPtr == getPlayer() ? mWarbandLookDir
+                                                      : Warband::AnySide;
+                        }
                         const bool spear = mPtr == getPlayer() && mWeaponType == ESM::Weapon::SpearTwoWide
                             && brutalDmFirstPerson()
                             && brutalActiveKey("brutal spear grip");
@@ -4181,6 +4197,15 @@ namespace MWMechanics
         float strafingDmPoseYaw = 0.f;
 
         updateMagicEffects();
+        if (mPtr == getPlayer() && Warband::enabled())
+        {
+            const auto& look = cls.getMovementSettings(mPtr).mRotation;
+            const float decay = std::exp(-std::max(duration, 0.f) / 0.1f);
+            mWarbandLookYaw = mWarbandLookYaw * decay + look[2];
+            mWarbandLookPitch = mWarbandLookPitch * decay + look[0];
+            mWarbandLookDir = Warband::directionFromLook(
+                mWarbandLookYaw, mWarbandLookPitch, static_cast<Warband::Direction>(mWarbandLookDir));
+        }
         // Paralysis can skip weapon updates, and teleport's flag is cleared
         // below. Release a captured victim before either can hide cancellation.
         if (mGroundFinisher && !canPlayGroundFinisher())
@@ -6683,7 +6708,7 @@ namespace MWMechanics
     bool CharacterController::startBrutalRush()
     {
         const auto world = MWBase::Environment::get().getWorld();
-        if (mPtr != getPlayer() || !Settings::game().mDarkMessiahComboAttacks || !brutalDmFirstPerson()
+        if (Warband::enabled() || mPtr != getPlayer() || !Settings::game().mDarkMessiahComboAttacks || !brutalDmFirstPerson()
             || !mAnimation || mBrutalCombo != BrutalCombo::None || !isBrutalOneHanded(mWeaponType)
             || !mBrutalSprinting || mInJump || !world->isOnGround(mPtr) || world->isSwimming(mPtr)
             || world->isFlying(mPtr) || !mAnimation->hasAnimation("brutal_rush"))
@@ -6742,7 +6767,7 @@ namespace MWMechanics
 
     bool CharacterController::updateBrutalCombo(bool freshPress)
     {
-        if (mPtr != getPlayer() || !Settings::game().mDarkMessiahComboAttacks || !brutalDmFirstPerson() || !mAnimation)
+        if (Warband::enabled() || mPtr != getPlayer() || !Settings::game().mDarkMessiahComboAttacks || !brutalDmFirstPerson() || !mAnimation)
         {
             cancelBrutalCombo();
             return false;
@@ -6899,7 +6924,7 @@ namespace MWMechanics
         const auto& stats = mPtr.getClass().getCreatureStats(mPtr);
         // The fast-chain option only controls short clicks. Imported heavy
         // directions, source clocks and held poses remain part of the arm set.
-        return mPtr == getPlayer() && mAnimation && brutalDmFirstPerson()
+        return !Warband::enabled() && mPtr == getPlayer() && mAnimation && brutalDmFirstPerson()
             && (mCurrentWeapon == "weapononehand" || usesBrutalPairedWeapon()) && !stats.mBrutalSlideAttack
             && brutalActiveKey("fasta start");
     }
@@ -7825,7 +7850,11 @@ namespace MWMechanics
             updateBrutalNpcGuard();
             return;
         }
-        if (!Settings::game().mPlayerActiveShieldBlock && !Settings::game().mDarkMessiahSwordParry)
+        const bool warband = Warband::enabled();
+        // The guard direction is chosen as it goes up and then held.
+        if (warband && !stats.mBrutalBlockRaised)
+            stats.mWarbandBlockDir = mWarbandLookDir;
+        if (!warband && !Settings::game().mPlayerActiveShieldBlock && !Settings::game().mDarkMessiahSwordParry)
         {
             if (stats.mBrutalBlockRaised && !brutalDmFirstPerson()) mAnimation->disable("shield");
             mAnimation->disable(group);
@@ -7849,8 +7878,10 @@ namespace MWMechanics
             hasShield = shield != inv.end() && shield->getType() == ESM::Armor::sRecordId
                 && updateCarriedLeftVisible(mWeaponType);
         }
-        const bool parry = !hasShield && Settings::game().mDarkMessiahSwordParry
-            && (isBrutalOneHanded(mWeaponType) || usesBrutalPairedWeapon());
+        const bool parry = !hasShield
+            && (warband ? getWeaponType(mWeaponType)->mWeaponClass == ESM::WeaponType::Melee
+                        : Settings::game().mDarkMessiahSwordParry
+                            && (isBrutalOneHanded(mWeaponType) || usesBrutalPairedWeapon()));
         static const std::string parryBreak = "brutal_parrybreak";
         const bool able = (hasShield || parry) && !mAnimation->isPlaying(parryBreak) && !isBrutalComboActive()
             && brutalSimulationTime() >= stats.mBrutalGuardBrokenUntil
@@ -7862,7 +7893,7 @@ namespace MWMechanics
             && (mHitState == CharState_None || mHitState == CharState_Block) && !isScriptedAnimPlaying()
             && !MWBase::Environment::get().getWorld()->isSwimming(mPtr);
         const bool wanted = able && stats.mBrutalBlockRequested
-            && (parry || (hasShield && Settings::game().mPlayerActiveShieldBlock));
+            && (parry || (hasShield && (warband || Settings::game().mPlayerActiveShieldBlock)));
         if (!brutalDmFirstPerson() || !mAnimation->hasAnimation(group))
         {
             // Classic hands can use the guard mechanics independently of imported clips.
@@ -8448,7 +8479,8 @@ namespace MWMechanics
 
     bool CharacterController::isReadyToBlock() const
     {
-        if (usesBrutalPairedWeapon())
+        if (usesBrutalPairedWeapon()
+            || (Warband::enabled() && getWeaponType(mWeaponType)->mWeaponClass == ESM::WeaponType::Melee))
             return true;
         if (mAnimation && mAnimation->useBrutalStaffSet() && brutalStaffWeapon(mWeaponType))
             return true; // The staff guard is a two-handed parry, not a shield stance.

@@ -25,6 +25,7 @@
 #include <components/esm3/loadsoun.hpp>
 
 #include "../mwmechanics/brutaloptions.hpp"
+#include "../mwmechanics/warbandcombat.hpp"
 #include "../mwbase/dialoguemanager.hpp"
 #include "../mwbase/environment.hpp"
 #include "../mwbase/luamanager.hpp"
@@ -1329,8 +1330,9 @@ namespace MWMechanics
         const bool blockAttackBrace = adaptiveNpc && blockerStats.mBrutalBlockAttackBracing && carriesShield;
         const bool npcGuard = adaptiveNpc
             && ((blockerStats.mBrutalNpcGuardRequested && blockerStats.mBrutalBlockRaised) || blockAttackBrace);
-        const bool playerGuard = blocker == getPlayer() && (Settings::game().mPlayerActiveShieldBlock
-            || (!carriesShield && Settings::game().mDarkMessiahSwordParry));
+        const bool playerGuard = blocker == getPlayer()
+            && (Warband::enabled() || Settings::game().mPlayerActiveShieldBlock
+                || (!carriesShield && Settings::game().mDarkMessiahSwordParry));
         if (!playerGuard && !npcGuard && !Settings::game().mBrutalMeleeGeometry)
         {
             if (brutalPowered && attacker == getPlayer() && blocker != getPlayer() && isBelowWoundedThreshold(blocker))
@@ -1363,6 +1365,25 @@ namespace MWMechanics
                 if (playerGuard && blockerStats.mBrutalParry)
                     blockerStats.mBrutalParryResult = BrutalParry_Broken;
                 return false;
+            }
+            if (Warband::enabled() && !carriesShield)
+            {
+                if (playerGuard)
+                {
+                    const auto attack = static_cast<Warband::Direction>(
+                        attacker.getClass().getCreatureStats(attacker).mWarbandAttackDir);
+                    // A wrong direction lets the blow through; the guard stays up.
+                    if (!Warband::blocks(static_cast<Warband::Direction>(blockerStats.mWarbandBlockDir), attack))
+                        return false;
+                }
+                else
+                {
+                    // NPC guards have no visible direction: better Block skill reads the attack more often.
+                    const float read = std::clamp(
+                        0.35f + blocker.getClass().getSkill(blocker, ESM::Skill::Block) / 200.f, 0.35f, 0.85f);
+                    if (Misc::Rng::rollProbability(MWBase::Environment::get().getWorld()->getPrng()) >= read)
+                        return false;
+                }
             }
             const double now = MWBase::Environment::get().getWorld()->getTimeManager()->getSimulationTime();
             const bool timedPlayerGuard = playerGuard

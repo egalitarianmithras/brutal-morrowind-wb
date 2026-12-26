@@ -20,6 +20,7 @@
 #include "apps/openmw/mwmechanics/actorutil.hpp"
 #include "apps/openmw/mwmechanics/brutaloptions.hpp"
 #include "apps/openmw/mwmechanics/combat.hpp"
+#include "apps/openmw/mwmechanics/warbandcombat.hpp"
 #include "apps/openmw/mwmechanics/weapontype.hpp"
 #include "apps/openmw/mwmechanics/creaturestats.hpp"
 #include "apps/openmw/mwmechanics/drawstate.hpp"
@@ -227,6 +228,15 @@ namespace MWLua
                 throw std::runtime_error("Actor expected");
         };
         actor["stance"] = actor["getStance"]; // for compatibility; should be removed later
+        // nil when Warband combat is off, else the direction of the latest attack
+        // (0 up, 1 down, 2 left, 3 right), or of a raised guard plus 10.
+        actor["getWarbandDirection"] = [](const Object& o) -> sol::optional<int> {
+            const MWWorld::Class& cls = o.ptr().getClass();
+            if (!cls.isActor() || !MWMechanics::Warband::enabled())
+                return sol::nullopt;
+            const auto& stats = cls.getCreatureStats(o.ptr());
+            return stats.mBrutalBlockRaised ? stats.mWarbandBlockDir + 10 : stats.mWarbandAttackDir;
+        };
         actor["setStance"] = [](const SelfObject& self, int stance) {
             const MWWorld::Class& cls = self.ptr().getClass();
             if (!cls.isActor())

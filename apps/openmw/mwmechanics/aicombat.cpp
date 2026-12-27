@@ -36,6 +36,7 @@
 #include "aicombataction.hpp"
 #include "brutaloptions.hpp"
 #include "character.hpp"
+#include "warbandcombat.hpp"
 #include "combat.hpp"
 #include "creaturestats.hpp"
 #include "difficultyscaling.hpp"
@@ -2570,6 +2571,9 @@ namespace MWMechanics
                 }
                 else
                 {
+                    // A Warband guard stays up for as long as the swing it answers.
+                    if (Warband::enabled() && mDmChargeGuard && incomingAttack)
+                        stats.mBrutalGuardUntil = std::max(stats.mBrutalGuardUntil, now + .4);
                     const bool dropChargeGuard = mDmChargeGuard
                         && ((!incomingAttack || !aimsMeleeAt(target, actor))
                             && now - stats.mBrutalBlockRaisedAt >= 0.30);
@@ -2582,7 +2586,7 @@ namespace MWMechanics
                         const double cdScale = (target == getPlayer())
                             ? static_cast<double>(guardCooldownScale) : 1.0;
                         const double guardCooldown = mDmMissileGuard ? .25
-                            : (mDmChargeGuard ? (3.0 * cdScale) : BrutalNpcCombat::GuardDelay);
+                            : (mDmChargeGuard ? (Warband::enabled() ? .2 : 3.0 * cdScale) : BrutalNpcCombat::GuardDelay);
                         stats.mBrutalGuardCooldownUntil
                             = std::max(stats.mBrutalGuardCooldownUntil, now + guardCooldown);
                         mDmMissileGuard = false;
@@ -2637,6 +2641,11 @@ namespace MWMechanics
             mDmSawEarlyCharge = false;
             mDmSawTargetCharge = false;
             mDmChargeReactThreshold = 0.f;
+        }
+        else if (mDmChargeReactThreshold <= 0.f && Warband::enabled())
+        {
+            // Warband fighters answer an ordinary windup, not only a long-held one.
+            mDmChargeReactThreshold = 0.12f + 0.25f * Misc::Rng::rollClosedProbability(prng);
         }
         else if (mDmChargeReactThreshold <= 0.f)
         {
@@ -2749,6 +2758,9 @@ namespace MWMechanics
             const bool chargeWounded = isBrutalWoundedNpc(actor);
             if (chargeWounded)
                 reactChance *= 0.35f;
+            const bool warband = Warband::enabled();
+            if (warband)
+                reactChance = std::min(0.9f, 0.5f + blockSkill / 200.f) * (chargeWounded ? 0.5f : 1.f);
             if (Misc::Rng::rollClosedProbability(prng) < reactChance)
             {
                 const bool hasShield = carriesShield(actor) && !holdsTwoHanded(actor);
@@ -2757,7 +2769,8 @@ namespace MWMechanics
                 const bool enoughStamina = !(Settings::game().mBrutalStamina && Settings::game().mBrutalStaminaCombat)
                     || (fatBase > 0.f
                         && stats.getFatigue().getCurrent() >= fatBase * BrutalStamina::NpcChargeGuardMinStaminaFraction);
-                const bool canChargeShield = hasShield && !chargeWounded && enoughStamina
+                // In Warband any melee weapon guards.
+                const bool canChargeShield = (warband || hasShield) && !chargeWounded && enoughStamina
                     && now >= stats.mBrutalGuardCooldownUntil && characterController.readyToStartBrutalGuard();
                 if (canChargeShield && (!mDmBerserk || Misc::Rng::rollClosedProbability(prng) < 0.80f))
                 {

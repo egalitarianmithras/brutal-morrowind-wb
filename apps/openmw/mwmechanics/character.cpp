@@ -4978,6 +4978,11 @@ namespace MWMechanics
                 sprintReset.reset();
                 updateBrutalNpcAction();
                 updateBrutalShieldBlock();
+                // As in Warband, a raised shield tilts with the view, so it can cover head or legs.
+                if (Warband::enabled() && mAnimation
+                    && mPtr.getClass().getCreatureStats(mPtr).mBrutalBlockRaised
+                    && (mWarbandGuardGroup == "warbandshield" || mBrutalNpcGuardGroup == "warbandshield"))
+                    mAnimation->setPitchFactor(1.f);
                 updateIdleStormState(inwater);
             }
 

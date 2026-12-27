@@ -105,9 +105,11 @@ local DEFAULTS={
 -- Components that play Dark Messiah animations or use its sounds and textures.
 -- Without the imported data they are off and both animation sets are Morrowind's;
 -- the stored preferences stay as they are and apply again once the data exists.
-local DARK_MESSIAH_KEYS={'firstPersonBody','firstPersonIdleHands','cameraMotionMovement','dualWieldEnabled','meleeGeometry','dismemberment','corpseDismemberment',
-    'kickEnabled','kickAlwaysRagdoll','superKickEnabled','slideEnabled','slideFxEnabled','activeBlockEnabled',
-    'shieldBashEnabled','parryEnabled','clinchEnabled','clinchFxEnabled','attackCombosEnabled',
+-- Kicking, guards, weapon hit geometry and dismemberment are not listed: Warband's
+-- animations and the engine's own cut texture are enough for them.
+local DARK_MESSIAH_KEYS={'firstPersonBody','firstPersonIdleHands','cameraMotionMovement','dualWieldEnabled',
+    'superKickEnabled','slideEnabled','slideFxEnabled',
+    'shieldBashEnabled','clinchEnabled','clinchFxEnabled','attackCombosEnabled',
     'fastAttacksEnabled','swapSideAttacks','wallBounceEnabled','adrenalineEnabled','finisherEnabled','groundFinisherEnabled','backstabEnabled','bloodEffects',
     'sparkEffects','lowHealthVignette','bloodDecals','weaponBlood','worldBlood','combatSounds','heroVoice'}
 local darkMessiahData=vfs.fileExists('animations/brutal_npc/brutal_hit.kf')

@@ -253,8 +253,19 @@ class Timeline:
             speeds += list(velocity[planted[:-1] & planted[1:] & (velocity > 0)])
         return float(np.median(speeds))
 
-    def add(self, actions, direction=None, level=False):
-        """Append the named actions back to back; return (start, [duration of each])."""
+    def with_arms(self, delta, stance):
+        """A pose with the arms of another, carried by its own chest."""
+        chest = self.warband.index['thorax']
+        turn = delta[chest] @ stance[chest].T
+        arms = ('shoulder', 'upperarm', 'forearm', 'hand', 'item')
+        return [turn @ stance[i] if b['name'].split('.')[0] in arms else delta[i]
+                for i, b in enumerate(self.warband.bones)]
+
+    def add(self, actions, direction=None, level=False, arms=None):
+        """Append the named actions back to back; return (start, [duration of each]).
+
+        `arms` names an action whose first pose the arms keep throughout.
+        """
         start, offset, lengths, centre = self.clock, 0.0, [], None
         samples = []
         for action in actions:
@@ -263,6 +274,10 @@ class Timeline:
             offset += frames[-1][0]
             lengths.append(frames[-1][0])
         poses = [self.warband.pose(r, f) for _, r, f in samples]
+        if arms:
+            _, resource, frame = self.frames(arms)[0]
+            stance, _ = self.warband.pose(resource, frame)
+            poses = [(self.with_arms(delta, stance), root) for delta, root in poses]
         if level:  # the engine itself moves a jumping actor up and down
             for _, root in poses:
                 root[2] = poses[0][1][2]
@@ -271,6 +286,11 @@ class Timeline:
         centre[2] = 0
         rest = self.skeleton.position['Bip01']
         for (t, _, _), (delta, root) in zip(samples, poses):
+            # The hips always face ahead. The engine takes them from the walking animation and
+            # the chest from the attack, so a turn kept in the hips would swing the aim aside.
+            forward = delta[self.warband.index['abdomen']] @ np.array([0.0, 1.0, 0.0])
+            yaw = np.arctan2(-forward[0], forward[1])
+            unturn = np.array([[np.cos(yaw), np.sin(yaw), 0], [-np.sin(yaw), np.cos(yaw), 0], [0, 0, 1]])
             world = {}
             for name in self.animated:
                 parent = self.skeleton.parent.get(name)
@@ -280,6 +300,8 @@ class Timeline:
                 elif name in BONES:
                     source = self.warband.index[BONES[name][0]]
                     world[name] = delta[source] @ self.align[name] @ self.skeleton.rotation[name]
+                    if name in ('Bip01', 'Bip01 Pelvis', 'Bip01 Spine'):
+                        world[name] = unturn @ world[name]
                 else:
                     world[name] = base @ self.skeleton.node[name].rotation
                 q = matrix_quat(base.T @ world[name])
@@ -383,7 +405,8 @@ def stances(timeline, first_person=False):
             start, (length,) = timeline.add([f'turn_{way}_{warband}'])
             loop(timeline, f'turn{way}{suffix}', start, length)
     for suffix in CLASSES:
-        start, (up, air, land) = timeline.add(['jump', 'jump_loop', 'jump_end'], level=True)
+        # Warband's jump spreads the arms wide; in its game the weapon stance covers them.
+        start, (up, air, land) = timeline.add(['jump', 'jump_loop', 'jump_end'], level=True, arms=idles[suffix])
         for name, at in (('start', 0), ('loop start', up), ('loop stop', up + air), ('stop', up + air + land)):
             timeline.key(start + at, f'jump{suffix}: {name}')
 

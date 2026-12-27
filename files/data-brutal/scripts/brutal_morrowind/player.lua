@@ -416,7 +416,9 @@ end
 
 local function updateBlock()
     if not hasShieldBlock or not setShieldBlock then return end
+    -- Warband combat always has its guard; the engine reports a direction only when it is on.
     local request = settings.get('activeBlockEnabled') or settings.get('parryEnabled')
+        or (types.Actor.getWarbandDirection and types.Actor.getWarbandDirection(self) ~= nil)
     if not request and settings.get('enabled')
         and types.Actor.getStance(self)==types.Actor.STANCE.Weapon then
         local weapon=types.Actor.getEquipment(self,types.Actor.EQUIPMENT_SLOT.CarriedRight)

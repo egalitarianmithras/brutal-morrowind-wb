@@ -3,7 +3,7 @@ Blank: ''
 "On": 'On'
 "Off": 'Off'
 PageDescription: "Choose which components to use."
-PageDescriptionNoDarkMessiah: "Choose which components to use.\n\nDark Messiah data is not imported: Morrowind animations are used and the components that need Dark Messiah animations, sounds or textures are off. Import it on the Dark Messiah page of the launcher."
+PageDescriptionNoDarkMessiah: "Choose which components to use.\n\nDark Messiah data is not imported: Morrowind animations are used and the components that need Dark Messiah animations, sounds or textures are off."
 GroupName: Options
 StaminaGroupName: Dark Messiah Stamina
 StaminaGroupDescription: "Configure individual Dark Messiah stamina rules or mix them with vanilla fatigue and balance mods."

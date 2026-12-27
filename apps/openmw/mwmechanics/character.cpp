@@ -7932,6 +7932,12 @@ namespace MWMechanics
             && stats.getDrawState() == DrawState::Weapon && mWeaponType != ESM::Weapon::Spell && isReadyToBlock()
             && (mHitState == CharState_None || mHitState == CharState_Block) && !isScriptedAnimPlaying()
             && !MWBase::Environment::get().getWorld()->isSwimming(mPtr);
+        // As in Warband, blocking calls off a swing that has not been released, so another
+        // direction can be chosen. The held attack button is ignored until it is let go.
+        if (warband && able && stats.mBrutalBlockRequested && (parry || hasShield)
+            && getWeaponType(mWeaponType)->mWeaponClass == ESM::WeaponType::Melee
+            && mUpperBodyState == UpperBodyState::AttackWindUp)
+            cancelBrutalAttackForBlock();
         // In Warband a swing and a guard never share the arms.
         const bool wanted = able && stats.mBrutalBlockRequested
             && (parry || (hasShield && (warband || Settings::game().mPlayerActiveShieldBlock)))

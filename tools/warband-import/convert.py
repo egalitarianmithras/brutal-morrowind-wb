@@ -16,8 +16,9 @@ import numpy as np
 import brf
 
 FPS = 30
-# Warband is Y up and faces +Z; Morrowind is Z up and faces +Y.
-AXES = np.array([[-1.0, 0, 0], [0, 0, 1], [0, 1, 0]])
+# Warband is Y up, faces +Z and is left-handed; Morrowind is Z up, faces +Y and is right-handed.
+# The change is therefore a reflection, which also keeps each side's limbs on that side.
+AXES = np.array([[1.0, 0, 0], [0, 0, 1], [0, 1, 0]])
 
 # Morrowind bone: Warband bone, and the (Morrowind child, Warband child) that give its rest direction.
 BONES = {
@@ -192,6 +193,28 @@ class Timeline:
         return [(duration * i / (count - 1), resource, begin + (end - begin) * i / (count - 1))
                 for i in range(count)]
 
+    def stride_speed(self, action, axis):
+        """Ground speed at which this cycle's feet do not slide.
+
+        Each foot is planted for about half a cycle and crosses its whole stride in that time.
+        """
+        frames = self.frames(action)
+        travel = []
+        for side in ('L', 'R'):
+            positions = []
+            for _, resource, frame in frames:
+                delta, _ = self.warband.pose(resource, frame)
+                point = np.zeros(3)
+                # Hip to ankle on the Morrowind skeleton, so the lengths are Morrowind's.
+                for bone, child in (('Thigh', 'Calf'), ('Calf', 'Foot')):
+                    name = f'Bip01 {side} {bone}'
+                    source = self.warband.index[BONES[name][0]]
+                    offset = (self.skeleton.position[f'Bip01 {side} {child}'] - self.skeleton.position[name])
+                    point += delta[source] @ self.align[name] @ offset
+                positions.append(point[axis])
+            travel.append(max(positions) - min(positions))
+        return 2 * float(np.mean(travel)) / frames[-1][0]
+
     def add(self, actions, velocity=(0, 0, 0)):
         """Append the named actions back to back; return (start, [duration of each])."""
         start, offset, lengths, centre = self.clock, 0.0, [], None
@@ -250,14 +273,16 @@ class Timeline:
 
 
 def movement(timeline):
-    # Ground speeds of Morrowind's own cycles; the engine derives playback speed from them.
-    for gait, speed in (('walk', 105.0), ('run', 154.8)):
+    # The engine plays a cycle at (actor speed / cycle speed), so the cycle speed must match its stride.
+    for gait in ('walk', 'run'):
         for way, warband_way, direction in (('forward', 'forward', (0, 1, 0)), ('back', 'backward', (0, -1, 0)),
                                             ('left', 'left', (-1, 0, 0)), ('right', 'right', (1, 0, 0))):
             for suffix, warband_suffix in (('', ''), ('1h', '_onehanded')):
                 group = f'{gait}{way}{suffix}'
-                start, (length,) = timeline.add([f'{gait}_{warband_way}{warband_suffix}'],
-                                                np.array(direction) * speed)
+                action = f'{gait}_{warband_way}{warband_suffix}'
+                speed = timeline.stride_speed(action, 0 if direction[0] else 1)
+                print(f'  {group}: {speed:.0f} units/s')
+                start, (length,) = timeline.add([action], np.array(direction) * speed)
                 for name in ('start', 'loop start'):
                     timeline.key(start, f'{group}: {name}')
                 for name in ('loop stop', 'stop'):

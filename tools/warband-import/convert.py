@@ -217,9 +217,9 @@ class Timeline:
         return [(duration * i / (count - 1), resource, begin + (end - begin) * i / (count - 1))
                 for i in range(count)]
 
-    def reach(self, action):
-        """Fraction of an action at which the right hand is furthest ahead of the head."""
-        hand, head = self.warband.index['hand.R'], self.warband.index['head']
+    def reach(self, action, side='R'):
+        """Fraction of an action at which a hand is furthest ahead of the head."""
+        hand, head = self.warband.index[f'hand.{side}'], self.warband.index['head']
         ahead = []
         for _, resource, frame in self.frames(action):
             tracks_root = self.warband.positions(resource, frame)
@@ -261,16 +261,71 @@ class Timeline:
         return [turn @ stance[i] if b['name'].split('.')[0] in arms else delta[i]
                 for i, b in enumerate(self.warband.bones)]
 
+    def grip(self, resource, frame):
+        """Where Warband's left hand holds the handle: distance along it from the right hand
+        towards the blade, and how firmly it counts as holding on (0 to 1)."""
+        delta, _ = self.warband.pose(resource, frame)
+        position = self.warband.last_positions
+        blade = self.warband.weapon_frame(delta)[:, 1]
+        reach = position[self.warband.index['hand.L']] - position[self.warband.index['hand.R']]
+        along = float(reach @ blade)
+        aside = float(np.linalg.norm(reach - along * blade))
+        return along * self.scale, float(np.clip((0.32 - aside) / 0.1, 0.0, 1.0))
+
+    def place_left_hand(self, world, along, weight):
+        """Bend the left arm until its palm is on the Morrowind weapon's handle.
+
+        The two games' arms differ in proportion, so copied joint angles leave a gap.
+        """
+        sk = self.skeleton
+        position = {}
+
+        def place(name):
+            if name not in position:
+                parent = sk.parent.get(name)
+                if name == 'Bip01' or parent is None:
+                    position[name] = np.zeros(3)
+                else:
+                    offset = sk.node[name].translation
+                    if name in self.shoulders:
+                        offset = offset + world[parent].T @ self.arm_offset
+                    position[name] = place(parent) + world[parent] @ offset
+            return position[name]
+
+        upper, fore, hand = 'Bip01 L UpperArm', 'Bip01 L Forearm', 'Bip01 L Hand'
+        shoulder, elbow, wrist = place(upper), place(fore), place(hand)
+        # The left palm sits where the Weapon Bone does in the right hand, mirrored.
+        in_right = sk.position['Weapon Bone'] - sk.position['Bip01 R Hand']
+        palm = sk.rotation[hand].T @ (in_right * np.array([-1.0, 1.0, 1.0]))
+        target = place('Weapon Bone') + world['Weapon Bone'][:, 1] * along - world[hand] @ palm
+        target = wrist + weight * (target - wrist)
+
+        first, second = np.linalg.norm(elbow - shoulder), np.linalg.norm(wrist - elbow)
+        line = target - shoulder
+        distance = np.clip(np.linalg.norm(line), abs(first - second) + 0.1, first + second - 0.1)
+        line = line / np.linalg.norm(line)
+        bend = (elbow - shoulder) - ((elbow - shoulder) @ line) * line
+        if np.linalg.norm(bend) < 1e-3:
+            bend = np.cross(line, [1.0, 0.0, 0.0])
+        bend = bend / np.linalg.norm(bend)
+        cosine = np.clip((first ** 2 + distance ** 2 - second ** 2) / (2 * first * distance), -1.0, 1.0)
+        new_elbow = shoulder + first * (cosine * line + np.sqrt(1 - cosine ** 2) * bend)
+        swing = between(elbow - shoulder, new_elbow - shoulder)
+        world[upper] = swing @ world[upper]
+        flex = between(swing @ (wrist - elbow), shoulder + distance * line - new_elbow)
+        world[fore] = flex @ swing @ world[fore]
+
     def add(self, actions, direction=None, level=False, arms=None):
         """Append the named actions back to back; return (start, [duration of each]).
 
         `arms` names an action whose first pose the arms keep throughout.
         """
         start, offset, lengths, centre = self.clock, 0.0, [], None
-        samples = []
+        samples, holders = [], []  # holders: the action that drives each sample's arms
         for action in actions:
             frames = self.frames(action)
             samples += [(offset + t, r, f) for t, r, f in (frames if not samples else frames[1:])]
+            holders += [arms or action] * (len(samples) - len(holders))
             offset += frames[-1][0]
             lengths.append(frames[-1][0])
         poses = [self.warband.pose(r, f) for _, r, f in samples]
@@ -285,13 +340,20 @@ class Timeline:
         centre = np.mean([p[1] for p in poses], axis=0) if direction else poses[0][1].copy()
         centre[2] = 0
         rest = self.skeleton.position['Bip01']
-        for (t, _, _), (delta, root) in zip(samples, poses):
+        grips = []
+        for (_, resource, frame), holder in zip(samples, holders):
+            if arms:
+                _, resource, frame = self.frames(arms)[0]
+            two_handed = any(word in holder for word in ('twohanded', 'greatsword', 'staff', 'polearm'))
+            grips.append(self.grip(resource, frame) if two_handed else None)
+        for (t, _, _), (delta, root), grip in zip(samples, poses, grips):
             # The hips always face ahead. The engine takes them from the walking animation and
             # the chest from the attack, so a turn kept in the hips would swing the aim aside.
             forward = delta[self.warband.index['abdomen']] @ np.array([0.0, 1.0, 0.0])
             yaw = np.arctan2(-forward[0], forward[1])
             unturn = np.array([[np.cos(yaw), np.sin(yaw), 0], [-np.sin(yaw), np.cos(yaw), 0], [0, 0, 1]])
             world = {}
+            # The arm chain is finished before the hands' own children are placed on it.
             for name in self.animated:
                 parent = self.skeleton.parent.get(name)
                 base = world.get(parent, self.skeleton.rotation.get(parent, np.eye(3)))
@@ -303,6 +365,13 @@ class Timeline:
                     if name in ('Bip01', 'Bip01 Pelvis', 'Bip01 Spine'):
                         world[name] = unturn @ world[name]
                 else:
+                    world[name] = base @ self.skeleton.node[name].rotation
+            if grip and grip[1] > 0:
+                self.place_left_hand(world, *grip)
+            for name in self.animated:
+                parent = self.skeleton.parent.get(name)
+                base = world.get(parent, self.skeleton.rotation.get(parent, np.eye(3)))
+                if name != 'Weapon Bone' and name not in BONES:
                     world[name] = base @ self.skeleton.node[name].rotation
                 q = matrix_quat(base.T @ world[name])
                 track = self.rotations[name]
@@ -348,7 +417,7 @@ class Timeline:
 
 
 # Morrowind group suffix, and Warband's suffixes for unarmed/one-handed, two-handed and polearm use.
-CLASSES = ('', '1h', '2c', '2w')
+CLASSES = ('', '1h', '2c', '2w', 'hh')
 
 
 def loop(timeline, group, start, length):
@@ -357,6 +426,10 @@ def loop(timeline, group, start, length):
         timeline.key(start, f'{group}: {name}')
     for name in ('loop stop', 'stop'):
         timeline.key(start + length, f'{group}: {name}')
+
+
+STANCES = {'': 'stand_man', '1h': 'stand_single', '2c': 'stand_greatsword', '2w': 'stand_staff',
+           'hh': 'stand_unarmed'}
 
 
 def movement(timeline):
@@ -368,6 +441,7 @@ def movement(timeline):
         '1h': ('{g}_{w}_onehanded', '{g}_{w}_onehanded'),
         '2c': ('{g}_{w}_greatsword', '{g}_{w}_twohanded'),
         '2w': ('{g}_{w}_staff', '{g}_{w}_polearm'),
+        'hh': ('{g}_{w}', '{g}_{w}'),  # Warband moves its legs the same way with fists up
     }
     for gait in ('walk', 'run'):
         for way, direction in ways:
@@ -376,7 +450,8 @@ def movement(timeline):
                 pattern = names[suffix][way in ('left', 'right')]
                 action = pattern.format(g=gait, w=warband_way)
                 group = f'{gait}{way}{suffix}'
-                start, (length,) = timeline.add([action], direction)
+                start, (length,) = timeline.add([action], direction,
+                                                arms='stand_unarmed' if suffix == 'hh' else None)
                 loop(timeline, group, start, length)
                 timeline.key(start + length * 0.02, 'soundgen: left')
                 timeline.key(start + length * 0.52, 'soundgen: right')
@@ -384,13 +459,13 @@ def movement(timeline):
     for way, action, direction in (('forward', 'walk_forward_crouch', (0, 1, 0)),
                                    ('back', 'walk_backward_crouch', (0, -1, 0))):
         for suffix in CLASSES:
-            start, (length,) = timeline.add([action], direction)
+            # Warband keeps the weapon stance while crouch-walking.
+            start, (length,) = timeline.add([action], direction, arms=STANCES.get(suffix) if suffix else None)
             loop(timeline, f'sneak{way}{suffix}', start, length)
 
 
 def stances(timeline, first_person=False):
-    idles = {'': 'stand_man', '1h': 'stand_single', '2c': 'stand_greatsword', '2w': 'stand_staff'}
-    for suffix, action in idles.items():
+    for suffix, action in STANCES.items():
         if first_person and not suffix:
             continue
         start, (length,) = timeline.add([action])
@@ -399,27 +474,34 @@ def stances(timeline, first_person=False):
         return
     start, (length,) = timeline.add(['crouch_pose'])
     loop(timeline, 'idlesneak', start, length)
-    turns = {'': 'single', '1h': 'single', '2c': 'greatsword', '2w': 'staff'}
+    turns = {'': 'single', '1h': 'single', '2c': 'greatsword', '2w': 'staff', 'hh': 'single'}
     for way in ('left', 'right'):
         for suffix, warband in turns.items():
-            start, (length,) = timeline.add([f'turn_{way}_{warband}'])
+            start, (length,) = timeline.add([f'turn_{way}_{warband}'],
+                                            arms='stand_unarmed' if suffix == 'hh' else None)
             loop(timeline, f'turn{way}{suffix}', start, length)
     for suffix in CLASSES:
         # Warband's jump spreads the arms wide; in its game the weapon stance covers them.
-        start, (up, air, land) = timeline.add(['jump', 'jump_loop', 'jump_end'], level=True, arms=idles[suffix])
+        start, (up, air, land) = timeline.add(['jump', 'jump_loop', 'jump_end'], level=True, arms=STANCES[suffix])
         for name, at in (('start', 0), ('loop start', up), ('loop stop', up + air), ('stop', up + air + land)):
             timeline.key(start + at, f'jump{suffix}: {name}')
 
 
-WEAPONS = (('weapononehand', 'onehanded'), ('weapontwohand', 'twohanded'), ('weapontwowide', 'staff'))
+SWINGS = ('chop', 'slash', 'slashright', 'thrust')
+# Engine group, its movement suffix, and Warband's actions for those swings.
+WEAPONS = tuple(
+    (group, suffix, [f'{warband}_{weapon}' for warband in ('overswing', 'slashleft', 'slashright', 'thrust')])
+    for group, suffix, weapon in (('weapononehand', '', 'onehanded'), ('weapontwohand', '2c', 'twohanded'),
+                                  ('weapontwowide', '2w', 'staff'))
+) + (('handtohand', 'hh', ['uppercut_fist', 'swingleft_fist', 'swingright_fist', 'direct_fist']),)
 
 
 def attacks(timeline):
-    for group, weapon in WEAPONS:
-        for kind, warband in (('chop', 'overswing'), ('slash', 'slashleft'), ('slashright', 'slashright'),
-                              ('thrust', 'thrust')):
-            start, (ready, release) = timeline.add([f'ready_{warband}_{weapon}', f'release_{warband}_{weapon}'])
-            hit = min(max(timeline.reach(f'release_{warband}_{weapon}'), 0.25), 0.85)
+    for group, _, actions in WEAPONS:
+        for kind, action in zip(SWINGS, actions):
+            start, (ready, release) = timeline.add([f'ready_{action}', f'release_{action}'])
+            side = 'L' if action == 'swingleft_fist' else 'R'
+            hit = min(max(timeline.reach(f'release_{action}', side), 0.25), 0.85)
             marks = [('start', 0), ('min attack', ready * 0.5), ('max attack', ready),
                      ('min hit', ready + release * hit * 0.5), ('hit', ready + release * hit)]
             for size in ('large', 'medium', 'small'):
@@ -431,11 +513,10 @@ def attacks(timeline):
 
 def recoils(timeline):
     # The attacker's reaction: "blocked" off a shield, "parried" off a weapon.
-    for suffix, weapon in (('', 'onehanded'), ('2c', 'twohanded'), ('2w', 'staff')):
-        for kind, warband in (('chop', 'overswing'), ('slash', 'slashleft'), ('slashright', 'slashright'),
-                              ('thrust', 'thrust')):
+    for _, suffix, actions in WEAPONS:
+        for kind, action in zip(SWINGS, actions):
             for result in ('blocked', 'parried'):
-                start, (length,) = timeline.add([f'{result}_{warband}_{weapon}'])
+                start, (length,) = timeline.add([f'{result}_{action}'])
                 timeline.key(start, f'warband{result}{kind}{suffix}: start')
                 timeline.key(start + length, f'warband{result}{kind}{suffix}: stop')
 

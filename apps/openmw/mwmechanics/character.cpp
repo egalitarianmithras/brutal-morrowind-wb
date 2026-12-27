@@ -3770,7 +3770,8 @@ namespace MWMechanics
                         stats.mBrutalSlashRight = (mPtr == getPlayer() || warbandNpc)
                             && (mCurrentWeapon == "weapononehand" || usesBrutalPairedWeapon()
                                 || (Warband::enabled()
-                                    && (mCurrentWeapon == "weapontwohand" || mCurrentWeapon == "weapontwowide")))
+                                    && (mCurrentWeapon == "weapontwohand" || mCurrentWeapon == "weapontwowide"
+                                        || mCurrentWeapon == "handtohand")))
                             && !stats.mBrutalSlideAttack && mAttackType == "slash"
                             && (warbandNpc
                                     ? Misc::Rng::rollProbability(MWBase::Environment::get().getWorld()->getPrng()) < .5f
@@ -8570,7 +8571,10 @@ namespace MWMechanics
             return;
         const bool twoHanded = weapon->mFlags & ESM::WeaponType::TwoHanded;
         const std::string group = std::string(result == 1 ? "warbandblocked" : "warbandparried")
-            + getAttackAnimationType() + (twoHanded ? (weapon->mShortGroup == "2w" ? "2w" : "2c") : "");
+            + getAttackAnimationType()
+            + (mWeaponType == ESM::Weapon::HandToHand ? "hh"
+                    : twoHanded                        ? (weapon->mShortGroup == "2w" ? "2w" : "2c")
+                                                       : "");
         if (!mAnimation->hasAnimation(group))
             return;
         // The swing ends where it was stopped. An NPC's attack input is dropped with it, while

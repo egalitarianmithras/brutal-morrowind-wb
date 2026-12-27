@@ -21,6 +21,8 @@ concurrency:
 
 jobs:
   Linux:
+    # Off for now to keep builds quick. Set the repository variable BUILD_LINUX to "true" to turn it on.
+    if: ${{ vars.BUILD_LINUX == 'true' }}
     uses: ./.github/workflows/linux.yml
 
   Windows:

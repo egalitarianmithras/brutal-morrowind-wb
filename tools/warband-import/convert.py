@@ -100,6 +100,17 @@ class Warband:
                 position.append(position[p] + rotation[p] @ self.offsets[i])
         return rotation, position
 
+    def weapon_frame(self, delta):
+        """Morrowind's Weapon Bone orientation (edge, blade, flat) for a Warband pose.
+
+        Warband turns its weapon bone on its own: the blade lies along item.R's X axis and
+        the cutting edge along its Z axis.
+        """
+        item = self.index['item.R']
+        axes = delta[item] @ AXES @ self.rest_rotation[item]
+        edge, blade = axes[:, 2], axes[:, 0]
+        return np.stack([edge, blade, np.cross(edge, blade)], axis=1)
+
     def positions(self, resource, frame):
         """Joint positions of a frame in Morrowind axes."""
         self.pose(resource, frame)
@@ -190,7 +201,8 @@ class Timeline:
         self.arm_offset = np.array(arm_offset, float)  # actor space: right, forward, up
         self.shoulders = {name: [] for name in ('Bip01 L Clavicle', 'Bip01 R Clavicle')}
         self.align = alignments(warband, skeleton)
-        self.times, self.rotations, self.root, self.keys = [], {n: [] for n in skeleton.bip}, [], []
+        self.animated = skeleton.bip + ['Weapon Bone']
+        self.times, self.rotations, self.root, self.keys = [], {n: [] for n in self.animated}, [], []
         self.clock = 0.0
         hip = skeleton.position['Bip01'][2]
         self.scale = hip / warband.offsets[0][1]
@@ -210,7 +222,34 @@ class Timeline:
             ahead.append(tracks_root[hand][1] - tracks_root[head][1])
         return int(np.argmax(ahead)) / (len(ahead) - 1)
 
-    def add(self, actions, velocity=(0, 0, 0)):
+    def foot(self, side, sample):
+        """Ankle position of a stored pose, relative to the hips' ground point."""
+        sk = self.skeleton
+        chain = [f'Bip01 {side} Foot']
+        while chain[-1] != 'Bip01':
+            chain.append(sk.parent[chain[-1]])
+        rotation = sk.rotation.get(sk.parent.get('Bip01'), np.eye(3))
+        point = np.array([0.0, 0.0, self.root[sample][2]])
+        for name in reversed(chain):
+            if name != 'Bip01':
+                point = point + rotation @ sk.node[name].translation
+            rotation = rotation @ quat_matrix(np.array(self.rotations[name][sample]))
+        return point
+
+    def stance_speed(self, first, direction):
+        """How fast the planted foot travels backwards in the poses from `first` on."""
+        axis = 0 if direction[0] else 1
+        times = np.array(self.times[first:])
+        speeds = []
+        for side in ('L', 'R'):
+            feet = np.array([self.foot(side, i) for i in range(first, len(self.times))])
+            feet[:, axis] += np.array([r[axis] for r in self.root[first:]])
+            planted = (feet[:, 2] - feet[:, 2].min()) < 2.5
+            velocity = -direction[axis] * np.diff(feet[:, axis]) / np.diff(times)
+            speeds += list(velocity[planted[:-1] & planted[1:] & (velocity > 0)])
+        return float(np.median(speeds))
+
+    def add(self, actions, direction=None):
         """Append the named actions back to back; return (start, [duration of each])."""
         start, offset, lengths, centre = self.clock, 0.0, [], None
         samples = []
@@ -220,15 +259,18 @@ class Timeline:
             offset += frames[-1][0]
             lengths.append(frames[-1][0])
         poses = [self.warband.pose(r, f) for _, r, f in samples]
-        centre = np.mean([p[1] for p in poses], axis=0) if any(velocity) else poses[0][1].copy()
+        first = len(self.times)
+        centre = np.mean([p[1] for p in poses], axis=0) if direction else poses[0][1].copy()
         centre[2] = 0
         rest = self.skeleton.position['Bip01']
         for (t, _, _), (delta, root) in zip(samples, poses):
             world = {}
-            for name in self.skeleton.bip:
+            for name in self.animated:
                 parent = self.skeleton.parent.get(name)
                 base = world.get(parent, self.skeleton.rotation.get(parent, np.eye(3)))
-                if name in BONES:
+                if name == 'Weapon Bone':
+                    world[name] = self.warband.weapon_frame(delta)
+                elif name in BONES:
                     source = self.warband.index[BONES[name][0]]
                     world[name] = delta[source] @ self.align[name] @ self.skeleton.rotation[name]
                 else:
@@ -241,7 +283,12 @@ class Timeline:
                 if name in self.shoulders:
                     self.shoulders[name].append(self.skeleton.node[name].translation + base.T @ self.arm_offset)
             self.times.append(start + t)
-            self.root.append(rest + self.scale * (root - centre) + np.array(velocity) * t)
+            self.root.append(rest + self.scale * (root - centre))
+        if direction:
+            speed = self.stance_speed(first, direction)
+            print(f'  {actions[0]}: {speed:.0f} units/s')
+            for i in range(first, len(self.times)):
+                self.root[i] = self.root[i] + np.array(direction) * speed * (self.times[i] - start)
         self.clock = start + offset + 0.2
         return start, lengths
 
@@ -254,7 +301,7 @@ class Timeline:
         out = nif.NiStream()
         out.root = nif.NiSequenceStreamHelper(extra_data=text)
         times = np.array(self.times, np.float32)[:, None]
-        for name in self.skeleton.bip:
+        for name in self.animated:
             rotations = np.hstack([times, np.array(self.rotations[name], np.float32)])
             if name == 'Bip01':
                 positions = np.hstack([times, np.array(self.root, np.float32)])
@@ -272,16 +319,15 @@ class Timeline:
 
 
 def movement(timeline):
-    # The engine plays a cycle at (actor speed / cycle speed). Morrowind's own cycles cover
-    # speed * loop length per cycle; keeping that distance gives the same pace as vanilla.
-    for gait, stride in (('walk', 105.0 * 1.0), ('run', 154.8 * 0.933)):
+    # The engine plays a cycle at (actor speed / cycle speed). The cycle speed is the speed of
+    # its planted foot, so the foot stays where it was put down.
+    for gait in ('walk', 'run'):
         for way, warband_way, direction in (('forward', 'forward', (0, 1, 0)), ('back', 'backward', (0, -1, 0)),
                                             ('left', 'left', (-1, 0, 0)), ('right', 'right', (1, 0, 0))):
             for suffix, warband_suffix in (('', ''), ('1h', '_onehanded')):
                 group = f'{gait}{way}{suffix}'
                 action = f'{gait}_{warband_way}{warband_suffix}'
-                speed = stride / timeline.warband.actions[action][0]
-                start, (length,) = timeline.add([action], np.array(direction) * speed)
+                start, (length,) = timeline.add([action], direction)
                 for name in ('start', 'loop start'):
                     timeline.key(start, f'{group}: {name}')
                 for name in ('loop stop', 'stop'):

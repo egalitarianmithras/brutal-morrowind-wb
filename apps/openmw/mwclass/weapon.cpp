@@ -25,6 +25,7 @@
 
 #include "../mwrender/objects.hpp"
 #include "../mwrender/renderinginterface.hpp"
+#include "../mwmechanics/warbandcombat.hpp"
 
 #include "classmodel.hpp"
 #include "nameorid.hpp"
@@ -305,7 +306,7 @@ namespace MWClass
         if (slots.first.empty())
             return { 0, {} };
 
-        if (MWMechanics::getWeaponType(type)->mFlags & ESM::WeaponType::TwoHanded)
+        if (MWMechanics::Warband::occupiesBothHands(type))
         {
             return { 2, {} };
         }

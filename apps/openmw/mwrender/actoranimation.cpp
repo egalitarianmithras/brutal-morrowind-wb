@@ -65,6 +65,7 @@
 #include "../mwworld/esmstore.hpp"
 #include "../mwworld/inventorystore.hpp"
 #include "../mwworld/ptr.hpp"
+#include "../mwmechanics/warbandcombat.hpp"
 
 #include "actorutil.hpp"
 #include "bisection.hpp"
@@ -216,7 +217,7 @@ namespace MWRender
             }
         }
 
-        return !(MWMechanics::getWeaponType(weaptype)->mFlags & ESM::WeaponType::TwoHanded);
+        return !MWMechanics::Warband::occupiesBothHands(weaptype);
     }
 
     void ActorAnimation::updateHolsteredShield(bool showCarriedLeft)
@@ -247,7 +248,7 @@ namespace MWRender
         {
             const MWWorld::LiveCellRef<ESM::Weapon>* ref = weapon->get<ESM::Weapon>();
             ESM::Weapon::Type weaponType = (ESM::Weapon::Type)ref->mBase->mData.mType;
-            if (MWMechanics::getWeaponType(weaponType)->mFlags & ESM::WeaponType::TwoHanded)
+            if (MWMechanics::Warband::occupiesBothHands(weaponType))
                 return;
         }
 
@@ -307,7 +308,7 @@ namespace MWRender
             {
                 const MWWorld::LiveCellRef<ESM::Weapon>* ref = weapon->get<ESM::Weapon>();
                 ESM::Weapon::Type weaponType = (ESM::Weapon::Type)ref->mBase->mData.mType;
-                return !(MWMechanics::getWeaponType(weaponType)->mFlags & ESM::WeaponType::TwoHanded);
+                return !MWMechanics::Warband::occupiesBothHands(weaponType);
             }
             else if (type == ESM::Lockpick::sRecordId || type == ESM::Probe::sRecordId)
                 return true;

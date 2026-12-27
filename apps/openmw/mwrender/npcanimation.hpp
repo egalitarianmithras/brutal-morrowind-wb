@@ -800,6 +800,8 @@ namespace MWRender
 
         osg::Group* getArrowBone() override;
         osg::Node* getWeaponNode() override;
+        bool getWeaponSegment(osg::Vec3f& grip, osg::Vec3f& tip);
+        void slidePolearmGrip();
         Resource::ResourceSystem* getResourceSystem() override;
 
         // WeaponAnimation

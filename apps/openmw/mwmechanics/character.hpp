@@ -582,6 +582,9 @@ namespace MWMechanics
         bool isReadyToBlock() const;
         std::string warbandGuardGroup(bool shield) const;
         void updateWarbandRecoil();
+        bool warbandPolearmShield(int weaponType) const;
+        bool warbandWeaponHitsWall();
+        std::optional<osg::Vec3f> mWarbandWallTip; // Where the swinging weapon's tip was last frame.
         bool isKnockedDown() const;
         bool isKnockedOut() const;
         bool isRecovery() const;

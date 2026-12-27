@@ -12,6 +12,7 @@
 #include <components/sceneutil/morphgeometry.hpp>
 #include <components/sceneutil/texturetype.hpp>
 #include <components/sceneutil/statesetupdater.hpp>
+#include <osg/PositionAttitudeTransform>
 #include <osg/BlendFunc>
 #include <osg/ColorMaski>
 #include <osg/Texture2D>
@@ -86,6 +87,7 @@
 #include "../mwbase/mechanicsmanager.hpp"
 #include "../mwbase/soundmanager.hpp"
 #include "../mwbase/world.hpp"
+#include "../mwmechanics/warbandcombat.hpp"
 
 #include "actorutil.hpp"
 #include "postprocessor.hpp"
@@ -7259,6 +7261,10 @@ namespace MWRender
                 addOrReplaceIndividualPart(ESM::PRT_Weapon, MWWorld::InventoryStore::Slot_CarriedRight, 1, mesh,
                     !weapon->getClass().getEnchantment(*weapon).empty(), &glowColor);
 
+                if (MWMechanics::Warband::enabled() && weapon->getType() == ESM::Weapon::sRecordId
+                    && MWMechanics::Warband::polearm(weapon->get<ESM::Weapon>()->mBase->mData.mType))
+                    slidePolearmGrip();
+
                 // Crossbows start out with a bolt attached
                 if (weapon->getType() == ESM::Weapon::sRecordId
                     && weapon->get<ESM::Weapon>()->mBase->mData.mType == ESM::Weapon::MarksmanCrossbow)
@@ -7320,7 +7326,7 @@ namespace MWRender
             }
         }
 
-        return !(MWMechanics::getWeaponType(weaptype)->mFlags & ESM::WeaponType::TwoHanded);
+        return !MWMechanics::Warband::occupiesBothHands(weaptype);
     }
 
     void NpcAnimation::showCarriedLeft(bool show)
@@ -7932,6 +7938,48 @@ namespace MWRender
             bone = findVisitor.mFoundNode;
         }
         return bone;
+    }
+
+    void NpcAnimation::slidePolearmGrip()
+    {
+        osg::Group* weapon = getWeaponNode() ? getWeaponNode()->asGroup() : nullptr;
+        if (!weapon)
+            return;
+        // Morrowind's meshes are held near the middle. Warband's stances put the rear hand near
+        // the butt, or at the balance point when the other arm carries a shield.
+        osg::ComputeBoundsVisitor bounds;
+        for (unsigned i = 0; i < weapon->getNumChildren(); ++i)
+            weapon->getChild(i)->accept(bounds);
+        const auto& box = bounds.getBoundingBox();
+        if (!box.valid())
+            return;
+        const float length = box.yMax() - box.yMin();
+        const float fromButt = carriesShield() ? 0.38f : 0.18f;
+        osg::ref_ptr<osg::PositionAttitudeTransform> slide = new osg::PositionAttitudeTransform;
+        slide->setPosition(osg::Vec3f(0.f, -box.yMin() - fromButt * length, 0.f));
+        while (weapon->getNumChildren() > 0)
+        {
+            slide->addChild(weapon->getChild(0));
+            weapon->removeChild(0u, 1u);
+        }
+        weapon->addChild(slide);
+    }
+
+    bool NpcAnimation::getWeaponSegment(osg::Vec3f& grip, osg::Vec3f& tip)
+    {
+        osg::Node* weapon = getWeaponNode();
+        if (!weapon || weapon->getParentalNodePaths().empty())
+            return false;
+        // The blade runs along the weapon's own Y axis, from the hand at its origin.
+        osg::ComputeBoundsVisitor bounds;
+        weapon->accept(bounds);
+        const auto& box = bounds.getBoundingBox();
+        if (!box.valid())
+            return false;
+        const osg::Matrix parent = osg::computeLocalToWorld(weapon->getParent(0)->getParentalNodePaths().at(0));
+        grip = osg::Vec3f() * parent;
+        tip = osg::Vec3f(0.f, box.yMax(), 0.f) * parent;
+        return true;
     }
 
     osg::Node* NpcAnimation::getWeaponNode()

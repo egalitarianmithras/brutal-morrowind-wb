@@ -31,6 +31,7 @@
 
 #include "../mwmechanics/actorutil.hpp"
 #include "../mwmechanics/weapontype.hpp"
+#include "../mwmechanics/warbandcombat.hpp"
 
 #include "npcanimation.hpp"
 #include "util.hpp"
@@ -412,7 +413,7 @@ namespace MWRender
                 MWWorld::LiveCellRef<ESM::Weapon>* ref = iter->get<ESM::Weapon>();
                 int type = ref->mBase->mData.mType;
                 const ESM::WeaponType* weaponInfo = MWMechanics::getWeaponType(type);
-                showCarriedLeft = !(weaponInfo->mFlags & ESM::WeaponType::TwoHanded);
+                showCarriedLeft = !MWMechanics::Warband::occupiesBothHands(type);
 
                 std::string inventoryGroup = weaponInfo->mLongGroup;
                 inventoryGroup = "inventory" + inventoryGroup;

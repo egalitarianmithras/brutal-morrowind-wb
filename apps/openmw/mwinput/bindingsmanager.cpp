@@ -639,7 +639,7 @@ namespace MWInput
                 const int type = right != inventory.end() && right->getType() == ESM::Weapon::sRecordId
                     ? right->get<ESM::Weapon>()->mBase->mData.mType : ESM::Weapon::None;
                 const bool shield = left != inventory.end() && left->getType() == ESM::Armor::sRecordId
-                    && !(MWMechanics::getWeaponType(type)->mFlags & ESM::WeaponType::TwoHanded);
+                    && !MWMechanics::Warband::occupiesBothHands(type);
                 const bool parryWeapon = type == ESM::Weapon::ShortBladeOneHand || type == ESM::Weapon::LongBladeOneHand
                     || type == ESM::Weapon::BluntOneHand || type == ESM::Weapon::AxeOneHand
                     || (MWMechanics::brutalDmFirstPerson()

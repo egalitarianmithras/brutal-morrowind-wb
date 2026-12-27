@@ -1008,6 +1008,8 @@ namespace MWMechanics
 
     std::string_view CharacterController::getWeaponAnimation(int weaponType) const
     {
+        if (warbandPolearmShield(weaponType) && mAnimation->hasAnimation("weaponpolearmshield"))
+            return "weaponpolearmshield";
         weaponType = brutalAnimationWeaponType(weaponType);
         std::string_view weaponGroup = getWeaponType(weaponType)->mLongGroup;
         if (isRealWeapon(weaponType) && !mAnimation->hasAnimation(weaponGroup))
@@ -1033,6 +1035,8 @@ namespace MWMechanics
     {
         if (weaponType == ESM::Weapon::HandToHand && !mPtr.getClass().isBipedal(mPtr))
             return {};
+        if (warbandPolearmShield(weaponType) && mAnimation->hasAnimation("idleps"))
+            return "ps";
         return getWeaponType(brutalAnimationWeaponType(weaponType))->mShortGroup;
     }
 
@@ -1054,7 +1058,8 @@ namespace MWMechanics
         const ESM::WeaponType* weapInfo = getWeaponType(mWeaponType);
 
         // For real two-handed melee weapons use 2h swords animations as fallback, otherwise use the 1h ones
-        if (weapInfo->mFlags & ESM::WeaponType::TwoHanded && weapInfo->mWeaponClass == ESM::WeaponType::Melee)
+        if (weapInfo->mFlags & ESM::WeaponType::TwoHanded && weapInfo->mWeaponClass == ESM::WeaponType::Melee
+            && !warbandPolearmShield(mWeaponType))
             groupName += twoHandFallback;
         else
             groupName += oneHandFallback;
@@ -3771,7 +3776,8 @@ namespace MWMechanics
                             && (mCurrentWeapon == "weapononehand" || usesBrutalPairedWeapon()
                                 || (Warband::enabled()
                                     && (mCurrentWeapon == "weapontwohand" || mCurrentWeapon == "weapontwowide"
-                                        || mCurrentWeapon == "handtohand")))
+                                        || mCurrentWeapon == "handtohand"
+                                        || mCurrentWeapon == "weaponpolearmshield")))
                             && !stats.mBrutalSlideAttack && mAttackType == "slash"
                             && (warbandNpc
                                     ? Misc::Rng::rollProbability(MWBase::Environment::get().getWorld()->getPrng()) < .5f
@@ -4214,7 +4220,7 @@ namespace MWMechanics
         if (mPtr == getPlayer() && Warband::enabled())
         {
             const auto& look = cls.getMovementSettings(mPtr).mRotation;
-            const float decay = std::exp(-std::max(duration, 0.f) / 0.1f);
+            const float decay = std::exp(-std::max(duration, 0.f) / 0.15f);
             mWarbandLookYaw = mWarbandLookYaw * decay + look[2];
             mWarbandLookPitch = mWarbandLookPitch * decay + look[0];
             mWarbandLookDir = Warband::directionFromLook(
@@ -6441,13 +6447,13 @@ namespace MWMechanics
         {
             const auto right = inventory.getSlot(MWWorld::InventoryStore::Slot_CarriedRight);
             const bool twoHanded = right != inventory.end() && right->getType() == ESM::Weapon::sRecordId
-                && getWeaponType(right->get<ESM::Weapon>()->mBase->mData.mType)->mFlags & ESM::WeaponType::TwoHanded;
+                && Warband::occupiesBothHands(right->get<ESM::Weapon>()->mBase->mData.mType);
             if (!twoHanded)
                 inventory.equip(MWWorld::InventoryStore::Slot_CarriedLeft, taken);
         }
         else
         {
-            if (getWeaponType(held.get<ESM::Weapon>()->mBase->mData.mType)->mFlags & ESM::WeaponType::TwoHanded)
+            if (Warband::occupiesBothHands(held.get<ESM::Weapon>()->mBase->mData.mType))
                 inventory.unequipSlot(MWWorld::InventoryStore::Slot_CarriedLeft);
             inventory.equip(MWWorld::InventoryStore::Slot_CarriedRight, taken);
             // Straight into the hand: adopt the weapon as drawn, with no unequip/equip clips
@@ -8562,6 +8568,19 @@ namespace MWMechanics
     void CharacterController::updateWarbandRecoil()
     {
         auto& stats = mPtr.getClass().getCreatureStats(mPtr);
+        // A spear or staff changes animations when a shield is taken up or put away.
+        if (mUpperBodyState == UpperBodyState::WeaponEquipped && Warband::polearm(mWeaponType) && mAnimation)
+        {
+            const std::string_view group = getWeaponAnimation(mWeaponType);
+            if (mCurrentWeapon != group)
+            {
+                mAnimation->disable(mCurrentWeapon);
+                mCurrentWeapon = group;
+                mAnimation->setWeaponGroup(mCurrentWeapon, false);
+            }
+        }
+        if (stats.mWarbandRecoil == 0 && warbandWeaponHitsWall())
+            stats.mWarbandRecoil = 1;
         const int result = stats.mWarbandRecoil;
         if (result == 0)
             return;
@@ -8572,7 +8591,8 @@ namespace MWMechanics
         const bool twoHanded = weapon->mFlags & ESM::WeaponType::TwoHanded;
         const std::string group = std::string(result == 1 ? "warbandblocked" : "warbandparried")
             + getAttackAnimationType()
-            + (mWeaponType == ESM::Weapon::HandToHand ? "hh"
+            + (warbandPolearmShield(mWeaponType)     ? "ps"
+                    : mWeaponType == ESM::Weapon::HandToHand ? "hh"
                     : twoHanded                        ? (weapon->mShortGroup == "2w" ? "2w" : "2c")
                                                        : "");
         if (!mAnimation->hasAnimation(group))
@@ -8587,6 +8607,49 @@ namespace MWMechanics
         playBlendedAnimation(
             group, Priority_Block, MWRender::BlendMask_UpperBody, true, 1.f, "start", "stop", 0.f, 0);
         mWarbandRecoilGroup = group;
+    }
+
+    bool CharacterController::warbandPolearmShield(int weaponType) const
+    {
+        if (!Warband::enabled() || !Warband::polearm(weaponType) || !mPtr.getClass().hasInventoryStore(mPtr))
+            return false;
+        const auto& inventory = mPtr.getClass().getInventoryStore(mPtr);
+        const auto left = inventory.getSlot(MWWorld::InventoryStore::Slot_CarriedLeft);
+        return left != inventory.end() && left->getType() == ESM::Armor::sRecordId;
+    }
+
+    // Has the player's weapon met scenery during a swing that has not landed yet?
+    bool CharacterController::warbandWeaponHitsWall()
+    {
+        auto* animation = dynamic_cast<MWRender::NpcAnimation*>(mAnimation);
+        osg::Vec3f grip, tip;
+        const auto* type = getWeaponType(mWeaponType);
+        if (mPtr != getPlayer() || !animation || !Settings::game().mBrutalWallBounce
+            || mUpperBodyState != UpperBodyState::AttackRelease || type->mWeaponClass != ESM::WeaponType::Melee
+            || mAnimation->getCurrentTime(mCurrentWeapon)
+                >= mAnimation->getTextKeyTime(mCurrentWeapon + ": " + getAttackAnimationType() + " hit")
+            || !animation->getWeaponSegment(grip, tip))
+        {
+            mWarbandWallTip.reset();
+            return false;
+        }
+        const auto* rays = MWBase::Environment::get().getWorld()->getRayCasting();
+        const int mask = MWPhysics::CollisionType_World | MWPhysics::CollisionType_HeightMap
+            | MWPhysics::CollisionType_Door | MWPhysics::CollisionType_Actor;
+        const auto meets = [&](const osg::Vec3f& from) {
+            const auto hit = rays->castRay(from, tip, { mPtr }, {}, mask);
+            // A body in the way is a target, not a wall.
+            return hit.mHit && (hit.mHitObject.isEmpty() || !hit.mHitObject.getClass().isActor());
+        };
+        const bool wall = meets(grip) || (mWarbandWallTip && meets(*mWarbandWallTip));
+        mWarbandWallTip = tip;
+        if (wall)
+        {
+            mWarbandWallTip.reset();
+            MWBase::Environment::get().getSoundManager()->playSound3D(
+                mPtr, ESM::RefId::stringRefId("Heavy Armor Hit"), 1.f, 1.f);
+        }
+        return wall;
     }
 
     std::string CharacterController::warbandGuardGroup(bool shield) const

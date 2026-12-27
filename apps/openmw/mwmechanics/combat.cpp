@@ -1341,7 +1341,7 @@ namespace MWMechanics
             const auto right = inventory.getSlot(MWWorld::InventoryStore::Slot_CarriedRight);
             const bool handsOccupied = blockerStats.getDrawState() == DrawState::Weapon && right != inventory.end()
                 && right->getType() == ESM::Weapon::sRecordId
-                && (getWeaponType(right->get<ESM::Weapon>()->mBase->mData.mType)->mFlags & ESM::WeaponType::TwoHanded);
+                && Warband::occupiesBothHands(right->get<ESM::Weapon>()->mBase->mData.mType);
             carriesShield = left != inventory.end() && left->getType() == ESM::Armor::sRecordId && !handsOccupied;
         }
         const bool blockAttackBrace = adaptiveNpc && blockerStats.mBrutalBlockAttackBracing && carriesShield;
@@ -1680,7 +1680,7 @@ namespace MWMechanics
             const auto right = inv.getSlot(MWWorld::InventoryStore::Slot_CarriedRight);
             const bool twoHanded = targetStats.getDrawState() == DrawState::Weapon && right != inv.end()
                 && right->getType() == ESM::Weapon::sRecordId
-                && (getWeaponType(right->get<ESM::Weapon>()->mBase->mData.mType)->mFlags & ESM::WeaponType::TwoHanded);
+                && Warband::occupiesBothHands(right->get<ESM::Weapon>()->mBase->mData.mType);
             carriesShield = left != inv.end() && left->getType() == ESM::Armor::sRecordId && !twoHanded;
         }
         const bool timedShieldBlock = isPlayer && targetGuarding && carriesShield && !targetStats.mBrutalParry

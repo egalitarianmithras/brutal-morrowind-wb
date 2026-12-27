@@ -27,6 +27,7 @@
 #include "../mwrender/renderinginterface.hpp"
 
 #include "../mwgui/tooltips.hpp"
+#include "../mwmechanics/warbandcombat.hpp"
 
 #include "classmodel.hpp"
 #include "nameorid.hpp"
@@ -387,7 +388,7 @@ namespace MWClass
                 if (weapon != invStore.end() && weapon->getType() == ESM::Weapon::sRecordId)
                 {
                     const MWWorld::LiveCellRef<ESM::Weapon>* ref = weapon->get<ESM::Weapon>();
-                    if (MWMechanics::getWeaponType(ref->mBase->mData.mType)->mFlags & ESM::WeaponType::TwoHanded)
+                    if (MWMechanics::Warband::occupiesBothHands(ref->mBase->mData.mType))
                         return { 3, {} };
                 }
 

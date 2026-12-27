@@ -149,7 +149,7 @@ namespace MWMechanics
         bool isTwoHanded(const MWWorld::ConstPtr& weapon)
         {
             return weapon.getType() == ESM::Weapon::sRecordId
-                && getWeaponType(weapon.get<ESM::Weapon>()->mBase->mData.mType)->mFlags & ESM::WeaponType::TwoHanded;
+                && Warband::occupiesBothHands(weapon.get<ESM::Weapon>()->mBase->mData.mType);
         }
 
         bool isShield(const MWWorld::ConstPtr& item)

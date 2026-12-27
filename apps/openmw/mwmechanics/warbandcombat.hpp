@@ -5,7 +5,10 @@
 #include <string>
 #include <string_view>
 
+#include <components/esm3/loadweap.hpp>
 #include <components/settings/values.hpp>
+
+#include "weapontype.hpp"
 
 // Four-direction melee in the style of Mount & Blade: Warband. The look input
 // picks the direction of an attack or a block; a weapon block stops only the
@@ -27,13 +30,32 @@ namespace MWMechanics::Warband
         return Settings::game().mBrutalEnabled && Settings::game().mWarbandCombat;
     }
 
-    // yaw > 0 is looking right, pitch > 0 is looking down. A still view keeps
-    // the previous direction.
+    // Spears and staves, which Warband lets a fighter pair with a shield.
+    inline bool polearm(int weaponType)
+    {
+        return weaponType == ESM::Weapon::SpearTwoWide || weaponType == ESM::Weapon::BluntTwoWide;
+    }
+
+    inline bool occupiesBothHands(int weaponType)
+    {
+        return (getWeaponType(weaponType)->mFlags & ESM::WeaponType::TwoHanded) && !(enabled() && polearm(weaponType));
+    }
+
+    // Recent look movement (radians) needed to choose a direction, and how far the other axis
+    // must lead before a swing turns from vertical to horizontal or back.
+    constexpr float lookThreshold = 0.025f;
+    constexpr float axisLead = 1.35f;
+
+    // yaw > 0 is looking right, pitch > 0 is looking down. A still or barely
+    // moving view keeps the previous direction.
     inline Direction directionFromLook(float yaw, float pitch, Direction previous)
     {
-        if (std::hypot(yaw, pitch) < 0.004f)
+        if (std::hypot(yaw, pitch) < lookThreshold)
             return previous;
-        if (std::abs(yaw) > std::abs(pitch))
+        const bool wasVertical = previous == Up || previous == Down;
+        const bool horizontal = wasVertical ? std::abs(yaw) > std::abs(pitch) * axisLead
+                                            : std::abs(yaw) * axisLead > std::abs(pitch);
+        if (horizontal)
             return yaw > 0.f ? Right : Left;
         return pitch < 0.f ? Up : Down;
     }

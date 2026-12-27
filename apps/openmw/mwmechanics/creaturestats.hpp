@@ -263,6 +263,7 @@ namespace MWMechanics
         int mBrutalBackstabKills = 0;
         int mWarbandAttackDir = 5; // Warband::Direction of the latest stroke.
         int mWarbandBlockDir = 0; // Warband::Direction of the raised guard.
+        int mWarbandRecoil = 0; // This actor's blow was stopped: 1 by a shield, 2 by a weapon.
         int mWarbandAttackSerial = 0; // Counts swings, so a guard can answer each once.
         int mBrutalAttackKind = 1; // Transient observed stroke: 0 chop, 1 slash, 2 thrust.
         // Kinetic player gait chosen by Lua (0 = Morrowind run stance, 1 walk, 2 run, 3 sprint).

@@ -1142,7 +1142,8 @@ namespace MWMechanics
             // a clinch that actually starts, rather than the wider timed-parry window.
             if (!sounds->playSound3D(blocker, ESM::RefId::stringRefId("Brutal Sword Contact"), 1.f, 1.f))
                 sounds->playSound3D(blocker, ESM::RefId::stringRefId("Heavy Armor Hit"), 1.f, 1.f);
-            if (timed && attacker.getClass().isNpc()
+            // Warband has its own parried reaction instead of the stagger.
+            if (timed && !Warband::enabled() && attacker.getClass().isNpc()
                 && (guardAge > parryWindow * clinchWindowFraction
                     || !MWBase::Environment::get().getMechanicsManager()->requestSwordClinch(blocker, attacker)))
                 attacker.getClass().getCreatureStats(attacker).mBrutalParried = true;
@@ -1291,8 +1292,24 @@ namespace MWMechanics
         return brutalGuardBreakingAttack(attacker, strength);
     }
 
+    static bool resolveMeleeBlock(const MWWorld::Ptr& attacker, const MWWorld::Ptr& blocker,
+        const MWWorld::Ptr& weapon, float damage, float attackStrength, const osg::Vec3f& hitPosition,
+        int contactPart, bool brutalPowered);
+
     bool blockMeleeAttack(const MWWorld::Ptr& attacker, const MWWorld::Ptr& blocker, const MWWorld::Ptr& weapon,
         float damage, float attackStrength, const osg::Vec3f& hitPosition, int contactPart, bool brutalPowered)
+    {
+        const bool blocked = resolveMeleeBlock(
+            attacker, blocker, weapon, damage, attackStrength, hitPosition, contactPart, brutalPowered);
+        if (blocked && Warband::enabled() && !attacker.isEmpty() && attacker.getClass().isNpc())
+            attacker.getClass().getCreatureStats(attacker).mWarbandRecoil
+                = blocker.getClass().getCreatureStats(blocker).mBrutalParry ? 2 : 1;
+        return blocked;
+    }
+
+    static bool resolveMeleeBlock(const MWWorld::Ptr& attacker, const MWWorld::Ptr& blocker,
+        const MWWorld::Ptr& weapon, float damage, float attackStrength, const osg::Vec3f& hitPosition,
+        int contactPart, bool brutalPowered)
     {
         auto& blockerStats = blocker.getClass().getCreatureStats(blocker);
         const bool adaptiveNpc = blocker.getClass().isNpc() && blocker != getPlayer()
@@ -1411,7 +1428,7 @@ namespace MWMechanics
                 = npcShieldBlock && !brutalPowered && !wounded && canAbsorbNpcChargedShield(blocker);
             const bool chargeBreaksGuard = brutalGuardBreakingAttack(attacker, attackStrength)
                 && (npcGuard ? !npcCanAbsorbCharged : (!timedPlayerGuard && !canAbsorbChargedAttack(blocker)));
-            if (chargeBreaksGuard || woundedGuardBreak || adrenalineNpcBlock)
+            if (!Warband::enabled() && (chargeBreaksGuard || woundedGuardBreak || adrenalineNpcBlock))
             {
                 const bool adrenalineStopsOnGuard = adrenalineNpcBlock && !belowWounded;
                 const bool adrenalinePiercesWounded = adrenalineNpcBlock && belowWounded;
@@ -1517,7 +1534,7 @@ namespace MWMechanics
         // independent of the optional accuracy setting and never turns a body hit into an RNG block.
         else if (contactPart != ESM::PRT_Shield)
             return false;
-        if (adaptiveNpc && !npcGuard && brutalGuardBreakingAttack(attacker, attackStrength))
+        if (!Warband::enabled() && adaptiveNpc && !npcGuard && brutalGuardBreakingAttack(attacker, attackStrength))
         {
             const bool adrenalineStopsOnShield = brutalPowered && attacker == getPlayer()
                 && !isBelowWoundedThreshold(blocker);

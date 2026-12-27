@@ -429,6 +429,17 @@ def attacks(timeline):
                 timeline.key(start + at, f'{group}: {kind} {name}')
 
 
+def recoils(timeline):
+    # The attacker's reaction: "blocked" off a shield, "parried" off a weapon.
+    for suffix, weapon in (('', 'onehanded'), ('2c', 'twohanded'), ('2w', 'staff')):
+        for kind, warband in (('chop', 'overswing'), ('slash', 'slashleft'), ('slashright', 'slashright'),
+                              ('thrust', 'thrust')):
+            for result in ('blocked', 'parried'):
+                start, (length,) = timeline.add([f'{result}_{warband}_{weapon}'])
+                timeline.key(start, f'warband{result}{kind}{suffix}: start')
+                timeline.key(start + length, f'warband{result}{kind}{suffix}: stop')
+
+
 def guard(timeline, group, action):
     """Raise the guard into Warband's held pose.
 
@@ -481,8 +492,8 @@ def main():
 
     warband = Warband(args.warband)
     for skeleton, folder, steps, arm_offset in (
-            ('xbase_anim.nif', 'xbase_anim', (movement, stances, attacks, blocks, kick), (0, 0, 0)),
-            ('xbase_anim.1st.nif', 'xbase_anim.1st', (first_person_stances, attacks, blocks, kick), (0, 14, 3))):
+            ('xbase_anim.nif', 'xbase_anim', (movement, stances, attacks, blocks, recoils, kick), (0, 0, 0)),
+            ('xbase_anim.1st.nif', 'xbase_anim.1st', (first_person_stances, attacks, blocks, recoils, kick), (0, 14, 3))):
         timeline = Timeline(warband, Skeleton(nif, args.morrowind / skeleton), arm_offset)
         for step in steps:
             step(timeline)

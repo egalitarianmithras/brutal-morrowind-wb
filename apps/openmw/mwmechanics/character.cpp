@@ -4242,6 +4242,8 @@ namespace MWMechanics
             }
             return;
         }
+        if (cls.isActor() && Warband::enabled())
+            updateWarbandRecoil();
         if (cls.isActor() && (cls.getCreatureStats(mPtr).mBrutalParried
                 || cls.getCreatureStats(mPtr).mBrutalGuardBreakRecoil))
         {
@@ -8556,6 +8558,33 @@ namespace MWMechanics
         return mAnimation && updateCarriedLeftVisible(mWeaponType);
     }
 
+    void CharacterController::updateWarbandRecoil()
+    {
+        auto& stats = mPtr.getClass().getCreatureStats(mPtr);
+        const int result = stats.mWarbandRecoil;
+        if (result == 0)
+            return;
+        stats.mWarbandRecoil = 0;
+        const auto* weapon = getWeaponType(mWeaponType);
+        if (!mAnimation || weapon->mWeaponClass != ESM::WeaponType::Melee || stats.isDead() || stats.getKnockedDown())
+            return;
+        const bool twoHanded = weapon->mFlags & ESM::WeaponType::TwoHanded;
+        const std::string group = std::string(result == 1 ? "warbandblocked" : "warbandparried")
+            + getAttackAnimationType() + (twoHanded ? (weapon->mShortGroup == "2w" ? "2w" : "2c") : "");
+        if (!mAnimation->hasAnimation(group))
+            return;
+        // The swing ends where it was stopped. An NPC's attack input is dropped with it, while
+        // the player's held button keeps counting as the same, spent press.
+        if (mPtr != getPlayer())
+            stats.setAttackingOrSpell(false);
+        cancelBrutalAttackForBlock();
+        if (mPtr != getPlayer())
+            mBrutalAttackCancelled = false; // Only the player's button clears this by being released.
+        playBlendedAnimation(
+            group, Priority_Block, MWRender::BlendMask_UpperBody, true, 1.f, "start", "stop", 0.f, 0);
+        mWarbandRecoilGroup = group;
+    }
+
     std::string CharacterController::warbandGuardGroup(bool shield) const
     {
         const auto* weapon = getWeaponType(mWeaponType);
@@ -8727,6 +8756,7 @@ namespace MWMechanics
     {
         const auto& stats = mPtr.getClass().getCreatureStats(mPtr);
         return stats.getAttackingOrSpell() && (!mBrutalAttackCancelled || mCastingScriptedSpell) && !stats.mBrutalClinchActive
+            && !(mAnimation && !mWarbandRecoilGroup.empty() && mAnimation->isPlaying(mWarbandRecoilGroup))
             && stats.mBrutalClinchOpponent.ptrOrEmpty().isEmpty() && !stats.mBrutalClinchReleaseUse;
     }
 

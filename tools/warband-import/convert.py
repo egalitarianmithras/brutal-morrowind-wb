@@ -100,6 +100,11 @@ class Warband:
                 position.append(position[p] + rotation[p] @ self.offsets[i])
         return rotation, position
 
+    def positions(self, resource, frame):
+        """Joint positions of a frame in Morrowind axes."""
+        self.pose(resource, frame)
+        return self.last_positions
+
     def pose(self, resource, frame):
         """World rotations relative to the rest pose, and the root's offset, in Morrowind axes."""
         tracks, translation = self.animations[resource]
@@ -122,7 +127,8 @@ class Warband:
             local.append(quat_matrix(a * (1 - f) + b * f).T)
         a, b, f = sample(translation)
         root = a * (1 - f) + b * f
-        rotation, _ = self.chain(local, root + self.offsets[0])
+        rotation, position = self.chain(local, root + self.offsets[0])
+        self.last_positions = [AXES @ p for p in position]
         # The change from the skin's rest pose, as OpenBRF applies it to meshes.
         return [AXES @ r @ rest.T @ AXES.T for r, rest in zip(rotation, self.rest_rotation)], AXES @ root
 
@@ -179,8 +185,10 @@ def alignments(warband, skeleton):
 
 
 class Timeline:
-    def __init__(self, warband, skeleton):
+    def __init__(self, warband, skeleton, arm_offset=(0, 0, 0)):
         self.warband, self.skeleton = warband, skeleton
+        self.arm_offset = np.array(arm_offset, float)  # actor space: right, forward, up
+        self.shoulders = {name: [] for name in ('Bip01 L Clavicle', 'Bip01 R Clavicle')}
         self.align = alignments(warband, skeleton)
         self.times, self.rotations, self.root, self.keys = [], {n: [] for n in skeleton.bip}, [], []
         self.clock = 0.0
@@ -193,27 +201,14 @@ class Timeline:
         return [(duration * i / (count - 1), resource, begin + (end - begin) * i / (count - 1))
                 for i in range(count)]
 
-    def stride_speed(self, action, axis):
-        """Ground speed at which this cycle's feet do not slide.
-
-        Each foot is planted for about half a cycle and crosses its whole stride in that time.
-        """
-        frames = self.frames(action)
-        travel = []
-        for side in ('L', 'R'):
-            positions = []
-            for _, resource, frame in frames:
-                delta, _ = self.warband.pose(resource, frame)
-                point = np.zeros(3)
-                # Hip to ankle on the Morrowind skeleton, so the lengths are Morrowind's.
-                for bone, child in (('Thigh', 'Calf'), ('Calf', 'Foot')):
-                    name = f'Bip01 {side} {bone}'
-                    source = self.warband.index[BONES[name][0]]
-                    offset = (self.skeleton.position[f'Bip01 {side} {child}'] - self.skeleton.position[name])
-                    point += delta[source] @ self.align[name] @ offset
-                positions.append(point[axis])
-            travel.append(max(positions) - min(positions))
-        return 2 * float(np.mean(travel)) / frames[-1][0]
+    def reach(self, action):
+        """Fraction of an action at which the right hand is furthest ahead of the head."""
+        hand, head = self.warband.index['hand.R'], self.warband.index['head']
+        ahead = []
+        for _, resource, frame in self.frames(action):
+            tracks_root = self.warband.positions(resource, frame)
+            ahead.append(tracks_root[hand][1] - tracks_root[head][1])
+        return int(np.argmax(ahead)) / (len(ahead) - 1)
 
     def add(self, actions, velocity=(0, 0, 0)):
         """Append the named actions back to back; return (start, [duration of each])."""
@@ -243,6 +238,8 @@ class Timeline:
                 if track and track[-1] @ q < 0:
                     q = -q
                 track.append(q)
+                if name in self.shoulders:
+                    self.shoulders[name].append(self.skeleton.node[name].translation + base.T @ self.arm_offset)
             self.times.append(start + t)
             self.root.append(rest + self.scale * (root - centre) + np.array(velocity) * t)
         self.clock = start + offset + 0.2
@@ -261,6 +258,8 @@ class Timeline:
             rotations = np.hstack([times, np.array(self.rotations[name], np.float32)])
             if name == 'Bip01':
                 positions = np.hstack([times, np.array(self.root, np.float32)])
+            elif name in self.shoulders:
+                positions = np.hstack([times, np.array(self.shoulders[name], np.float32)])
             else:
                 positions = np.array([[0, *self.skeleton.node[name].translation]], np.float32)
             data = nif.NiKeyframeData(rotations=nif.NiRotData(keys=rotations),
@@ -273,15 +272,15 @@ class Timeline:
 
 
 def movement(timeline):
-    # The engine plays a cycle at (actor speed / cycle speed), so the cycle speed must match its stride.
-    for gait in ('walk', 'run'):
+    # The engine plays a cycle at (actor speed / cycle speed). Morrowind's own cycles cover
+    # speed * loop length per cycle; keeping that distance gives the same pace as vanilla.
+    for gait, stride in (('walk', 105.0 * 1.0), ('run', 154.8 * 0.933)):
         for way, warband_way, direction in (('forward', 'forward', (0, 1, 0)), ('back', 'backward', (0, -1, 0)),
                                             ('left', 'left', (-1, 0, 0)), ('right', 'right', (1, 0, 0))):
             for suffix, warband_suffix in (('', ''), ('1h', '_onehanded')):
                 group = f'{gait}{way}{suffix}'
                 action = f'{gait}_{warband_way}{warband_suffix}'
-                speed = timeline.stride_speed(action, 0 if direction[0] else 1)
-                print(f'  {group}: {speed:.0f} units/s')
+                speed = stride / timeline.warband.actions[action][0]
                 start, (length,) = timeline.add([action], np.array(direction) * speed)
                 for name in ('start', 'loop start'):
                     timeline.key(start, f'{group}: {name}')
@@ -296,10 +295,11 @@ def attacks(timeline):
     for kind, warband in (('chop', 'overswing'), ('slash', 'slashleft'), ('slashright', 'slashright'),
                           ('thrust', 'thrust')):
         start, (ready, release) = timeline.add([f'ready_{warband}_onehanded', f'release_{warband}_onehanded'])
+        hit = min(max(timeline.reach(f'release_{warband}_onehanded'), 0.25), 0.85)
         marks = [('start', 0), ('min attack', ready * 0.5), ('max attack', ready),
-                 ('min hit', ready + release * 0.2), ('hit', ready + release * 0.4)]
+                 ('min hit', ready + release * hit * 0.5), ('hit', ready + release * hit)]
         for size in ('large', 'medium', 'small'):
-            marks += [(f'{size} follow start', ready + release * 0.55), (f'{size} follow stop', ready + release)]
+            marks += [(f'{size} follow start', ready + release * (hit + 0.05)), (f'{size} follow stop', ready + release)]
         for name, at in marks:
             timeline.key(start + at, f'{group}: {kind} {name}')
 
@@ -321,9 +321,10 @@ def main():
     from es3 import nif
 
     warband = Warband(args.warband)
-    for skeleton, folder, steps in (('xbase_anim.nif', 'xbase_anim', (movement, attacks, kick)),
-                                    ('xbase_anim.1st.nif', 'xbase_anim.1st', (attacks, kick))):
-        timeline = Timeline(warband, Skeleton(nif, args.morrowind / skeleton))
+    for skeleton, folder, steps, arm_offset in (
+            ('xbase_anim.nif', 'xbase_anim', (movement, attacks, kick), (0, 0, 0)),
+            ('xbase_anim.1st.nif', 'xbase_anim.1st', (attacks, kick), (0, 14, 3))):
+        timeline = Timeline(warband, Skeleton(nif, args.morrowind / skeleton), arm_offset)
         for step in steps:
             step(timeline)
         target = args.output / 'Animations' / folder / 'warband.kf'

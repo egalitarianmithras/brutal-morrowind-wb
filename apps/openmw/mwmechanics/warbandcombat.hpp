@@ -2,6 +2,8 @@
 #define GAME_MWMECHANICS_WARBANDCOMBAT_H
 
 #include <cmath>
+#include <string>
+#include <string_view>
 
 #include <components/settings/values.hpp>
 
@@ -34,6 +36,33 @@ namespace MWMechanics::Warband
         if (std::abs(yaw) > std::abs(pitch))
             return yaw > 0.f ? Right : Left;
         return pitch < 0.f ? Up : Down;
+    }
+
+    // The block that stops an attack.
+    inline Direction counter(Direction attack)
+    {
+        switch (attack)
+        {
+            case Up:
+            case Down:
+                return attack;
+            case Right:
+                return Left;
+            case Left:
+                return Right;
+            default:
+                return Left;
+        }
+    }
+
+    // Animation group of a raised guard. `twoHanded` is the weapon's short group ("2c" or "2w"),
+    // empty for a one-handed weapon.
+    inline std::string guardGroup(int block, bool shield, std::string_view twoHanded)
+    {
+        if (shield)
+            return "warbandshield";
+        const char* side = block == Up ? "up" : block == Down ? "down" : block == Right ? "right" : "left";
+        return std::string("warbandblock") + side + std::string(twoHanded);
     }
 
     // Both directions are named by the side of their owner. Fighters face each

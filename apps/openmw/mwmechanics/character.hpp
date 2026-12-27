@@ -202,6 +202,8 @@ namespace MWMechanics
         };
         BrutalBlock mBrutalBlock{ BrutalBlock::None };
         std::string mBrutalNpcGuardGroup; // Owned shield/weapon guard layer; stock block reactions remain separate.
+        std::string mWarbandGuardGroup; // The player's raised Warband guard.
+        int mWarbandSeenSwing = -1; // The opponent's latest swing that this NPC's guard has answered.
 
         // Dark Messiah player combos: Rush_Attack and Falling_Attack (In, Idle, Out).
         enum class BrutalCombo
@@ -577,6 +579,7 @@ namespace MWMechanics
         bool isAttackPreparing() const;
         bool isCastingSpell() const;
         bool isReadyToBlock() const;
+        std::string warbandGuardGroup(bool shield) const;
         bool isKnockedDown() const;
         bool isKnockedOut() const;
         bool isRecovery() const;

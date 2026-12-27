@@ -1368,7 +1368,8 @@ namespace MWMechanics
             }
             if (Warband::enabled() && !carriesShield)
             {
-                if (playerGuard)
+                // A raised guard shows its direction; an NPC's brace during its own swing does not.
+                if (playerGuard || blockerStats.mBrutalBlockRaised)
                 {
                     const auto attack = static_cast<Warband::Direction>(
                         attacker.getClass().getCreatureStats(attacker).mWarbandAttackDir);
@@ -1378,7 +1379,7 @@ namespace MWMechanics
                 }
                 else
                 {
-                    // NPC guards have no visible direction: better Block skill reads the attack more often.
+                    // Better Block skill reads the attack more often.
                     const float read = std::clamp(
                         0.35f + blocker.getClass().getSkill(blocker, ESM::Skill::Block) / 200.f, 0.35f, 0.85f);
                     if (Misc::Rng::rollProbability(MWBase::Environment::get().getWorld()->getPrng()) >= read)
@@ -1389,7 +1390,8 @@ namespace MWMechanics
             const bool timedPlayerGuard = playerGuard
                 && now - blockerStats.mBrutalBlockRaisedAt <= Settings::game().mDarkMessiahParryWindow.get();
             if (now < blockerStats.mBrutalGuardBrokenUntil
-                || (npcGuard && !hasNpcGuardImpact(attacker, blocker, hitPosition, contactPart)))
+                || (npcGuard && !Warband::enabled()
+                    && !hasNpcGuardImpact(attacker, blocker, hitPosition, contactPart)))
                 return false;
             // A wounded NPC's guard gives way: Dark Messiah's WoundedParryBreakChance (0.5) for a
             // sword parry and WoundedBlockBreakChance (0.8) for a shield block.

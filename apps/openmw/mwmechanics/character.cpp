@@ -19,6 +19,8 @@
 
 #include "character.hpp"
 
+#include <limits>
+
 #include "brutalfootsteps.hpp"
 
 #include "../mwphysics/creaturerig.hpp"
@@ -1971,7 +1973,7 @@ namespace MWMechanics
         // the logical slash used by contact resolution, damage or adrenaline rules.
         if (mBrutalNeutralAttack && mPtr == getPlayer())
             return "neutral";
-        if (mAttackType == "slash" && mPtr == getPlayer()
+        if (mAttackType == "slash" && (mPtr == getPlayer() || Warband::enabled())
             && mPtr.getClass().getCreatureStats(mPtr).mBrutalSlashRight)
             return "slashright";
         return mAttackType;
@@ -3764,10 +3766,15 @@ namespace MWMechanics
                         const bool selectSlashRight = Warband::enabled() ? mWarbandLookDir == Warband::Right
                             : Settings::game().mBrutalSwapSideAttacks    ? sideMove > .1f
                                                                          : sideMove < -.1f;
-                        stats.mBrutalSlashRight = mPtr == getPlayer()
-                            && (mCurrentWeapon == "weapononehand" || usesBrutalPairedWeapon())
+                        const bool warbandNpc = Warband::enabled() && mPtr != getPlayer() && cls.isNpc();
+                        stats.mBrutalSlashRight = (mPtr == getPlayer() || warbandNpc)
+                            && (mCurrentWeapon == "weapononehand" || usesBrutalPairedWeapon()
+                                || (Warband::enabled()
+                                    && (mCurrentWeapon == "weapontwohand" || mCurrentWeapon == "weapontwowide")))
                             && !stats.mBrutalSlideAttack && mAttackType == "slash"
-                            && selectSlashRight
+                            && (warbandNpc
+                                    ? Misc::Rng::rollProbability(MWBase::Environment::get().getWorld()->getPrng()) < .5f
+                                    : selectSlashRight)
                             && mAnimation->activeSourceHasTextKey(
                                 mCurrentWeapon + ": slash start", mCurrentWeapon + ": slashright start")
                             && mAnimation->getTextKeyTime(mCurrentWeapon + ": slashright start") >= 0.f
@@ -3776,11 +3783,17 @@ namespace MWMechanics
                         mBrutalNeutralAttack = false;
                         if (Warband::enabled())
                         {
-                            // NPC swings have one animation for both sides, so either side guard stops them.
-                            cls.getCreatureStats(mPtr).mWarbandAttackDir = mAttackType == "chop" ? Warband::Up
-                                : mAttackType == "thrust"                                        ? Warband::Down
-                                : mPtr == getPlayer() ? mWarbandLookDir
-                                                      : Warband::AnySide;
+                            // A swing with one animation for both sides is stopped by either side guard.
+                            const bool twoSides
+                                = mAnimation->getTextKeyTime(mCurrentWeapon + ": slashright start") >= 0.f;
+                            auto& swing = cls.getCreatureStats(mPtr);
+                            swing.mWarbandAttackDir = mAttackType == "chop" ? Warband::Up
+                                : mAttackType == "thrust"                   ? Warband::Down
+                                : mPtr == getPlayer()                       ? mWarbandLookDir
+                                : !twoSides                                 ? Warband::AnySide
+                                : stats.mBrutalSlashRight                   ? Warband::Right
+                                                                            : Warband::Left;
+                            ++swing.mWarbandAttackSerial;
                         }
                         const bool spear = mPtr == getPlayer() && mWeaponType == ESM::Weapon::SpearTwoWide
                             && brutalDmFirstPerson()
@@ -7751,7 +7764,29 @@ namespace MWMechanics
         const auto* guardWeapon = getWeaponType(mWeaponType);
         const bool twoHandedGuard = guardWeapon->mWeaponClass == ESM::WeaponType::Melee
             && (guardWeapon->mFlags & ESM::WeaponType::TwoHanded);
-        const std::string group = hasShield ? "shield" : twoHandedGuard
+        const bool warband = Warband::enabled();
+        if (warband)
+        {
+            // Each new swing is read once: better Block skill raises the matching guard more often.
+            MWWorld::Ptr opponent;
+            stats.getAiSequence().getCombatTarget(opponent);
+            if (!opponent.isEmpty() && opponent.getClass().isActor())
+            {
+                const auto& other = opponent.getClass().getCreatureStats(opponent);
+                if (other.mWarbandAttackSerial != mWarbandSeenSwing)
+                {
+                    mWarbandSeenSwing = other.mWarbandAttackSerial;
+                    auto& prng = MWBase::Environment::get().getWorld()->getPrng();
+                    const float read = std::clamp(
+                        0.35f + mPtr.getClass().getSkill(mPtr, ESM::Skill::Block) / 200.f, 0.35f, 0.85f);
+                    int choice = Warband::counter(static_cast<Warband::Direction>(other.mWarbandAttackDir));
+                    if (Misc::Rng::rollProbability(prng) >= read)
+                        choice = (choice + 1 + Misc::Rng::rollDice(3, prng)) % 4;
+                    stats.mWarbandBlockDir = choice;
+                }
+            }
+        }
+        const std::string group = warband ? warbandGuardGroup(hasShield) : hasShield ? "shield" : twoHandedGuard
             ? (guardWeapon->mShortGroup == "2w" ? "brutal_weapon_guard_2w" : "brutal_weapon_guard_2c")
             : "brutal_weapon_guard";
         const bool hasGuardPose = mAnimation->hasAnimation(group)
@@ -7807,8 +7842,12 @@ namespace MWMechanics
                 if (!mBrutalNpcGuardGroup.empty())
                     mAnimation->disable(mBrutalNpcGuardGroup);
                 mAnimation->disable(group);
-                playBlendedAnimation(group, Priority_Block, MWRender::BlendMask_UpperBody,
-                    false, 0.f, "brutal guard hold", hasShield ? "block stop" : "stop", 0.f, 0);
+                if (warband)
+                    playBlendedAnimation(group, Priority_Block, MWRender::BlendMask_UpperBody, false, 1.f, "start",
+                        "stop", 0.f, std::numeric_limits<uint32_t>::max());
+                else
+                    playBlendedAnimation(group, Priority_Block, MWRender::BlendMask_UpperBody,
+                        false, 0.f, "brutal guard hold", hasShield ? "block stop" : "stop", 0.f, 0);
                 mBrutalNpcGuardGroup = group;
             }
             if (!wasRaised)
@@ -7838,7 +7877,8 @@ namespace MWMechanics
         }
         stats.mBrutalBlockImpact = false;
         stats.mBrutalParryResult = BrutalParry_None;
-        updateBrutalNpcGuardTarget(stats.mBrutalBlockRaised && stats.mBrutalNpcGuardRequested, hasShield);
+        // The adaptive aim would bend a Warband guard out of its direction.
+        updateBrutalNpcGuardTarget(!warband && stats.mBrutalBlockRaised && stats.mBrutalNpcGuardRequested, hasShield);
     }
 
     void CharacterController::updateBrutalShieldBlock()
@@ -7892,16 +7932,34 @@ namespace MWMechanics
             && stats.getDrawState() == DrawState::Weapon && mWeaponType != ESM::Weapon::Spell && isReadyToBlock()
             && (mHitState == CharState_None || mHitState == CharState_Block) && !isScriptedAnimPlaying()
             && !MWBase::Environment::get().getWorld()->isSwimming(mPtr);
+        // In Warband a swing and a guard never share the arms.
         const bool wanted = able && stats.mBrutalBlockRequested
-            && (parry || (hasShield && (warband || Settings::game().mPlayerActiveShieldBlock)));
-        if (!brutalDmFirstPerson() || !mAnimation->hasAnimation(group))
+            && (parry || (hasShield && (warband || Settings::game().mPlayerActiveShieldBlock)))
+            && (!warband || mUpperBodyState <= UpperBodyState::WeaponEquipped);
+        if (warband)
+        {
+            const std::string pose = wanted ? warbandGuardGroup(hasShield) : std::string();
+            if (pose != mWarbandGuardGroup)
+            {
+                if (!mWarbandGuardGroup.empty())
+                    mAnimation->disable(mWarbandGuardGroup);
+                mWarbandGuardGroup.clear();
+            }
+            if (!pose.empty() && mAnimation->hasAnimation(pose) && !mAnimation->isPlaying(pose))
+            {
+                playBlendedAnimation(pose, Priority_Block, MWRender::BlendMask_UpperBody, false, 1.f, "start",
+                    "stop", 0.f, std::numeric_limits<uint32_t>::max());
+                mWarbandGuardGroup = pose;
+            }
+        }
+        if (warband || !brutalDmFirstPerson() || !mAnimation->hasAnimation(group))
         {
             // Classic hands can use the guard mechanics independently of imported clips.
             const bool wasRaised = stats.mBrutalBlockRaised;
             if (wanted && !wasRaised)
             {
                 stats.mBrutalBlockRaisedAt = brutalSimulationTime();
-                if (hasShield && mAnimation->hasAnimation("shield"))
+                if (hasShield && mWarbandGuardGroup.empty() && mAnimation->hasAnimation("shield"))
                     playBlendedAnimation("shield", Priority_Block, MWRender::BlendMask_LeftArm, false,
                         0.f, "start", "stop", .5f, 0);
             }
@@ -8487,6 +8545,15 @@ namespace MWMechanics
         return mAnimation && updateCarriedLeftVisible(mWeaponType);
     }
 
+    std::string CharacterController::warbandGuardGroup(bool shield) const
+    {
+        const auto* weapon = getWeaponType(mWeaponType);
+        const bool twoHanded = weapon->mWeaponClass == ESM::WeaponType::Melee
+            && (weapon->mFlags & ESM::WeaponType::TwoHanded);
+        return Warband::guardGroup(mPtr.getClass().getCreatureStats(mPtr).mWarbandBlockDir, shield,
+            twoHanded ? (weapon->mShortGroup == "2w" ? "2w" : "2c") : "");
+    }
+
     bool CharacterController::isKnockedDown() const
     {
         const auto* playerAnim = mPtr == getPlayer()
@@ -8613,9 +8680,9 @@ namespace MWMechanics
         const auto* guardWeapon = getWeaponType(mWeaponType);
         const bool twoHandedGuard = guardWeapon->mWeaponClass == ESM::WeaponType::Melee
             && (guardWeapon->mFlags & ESM::WeaponType::TwoHanded);
-        const std::string group = hasShield ? "shield" : twoHandedGuard
-            ? (guardWeapon->mShortGroup == "2w" ? "brutal_weapon_guard_2w" : "brutal_weapon_guard_2c")
-            : "brutal_weapon_guard";
+        const std::string group = Warband::enabled() ? warbandGuardGroup(hasShield) : hasShield ? "shield"
+            : twoHandedGuard ? (guardWeapon->mShortGroup == "2w" ? "brutal_weapon_guard_2w" : "brutal_weapon_guard_2c")
+                             : "brutal_weapon_guard";
         return mAnimation->hasAnimation(group)
             && mAnimation->getTextKeyTime(group + ": brutal guard hold") >= 0.f;
     }

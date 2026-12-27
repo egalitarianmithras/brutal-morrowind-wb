@@ -77,6 +77,10 @@ class Warband:
         self.bones = skeletons['skel_human']
         self.index = {b['name']: i for i, b in enumerate(self.bones)}
         self.actions = read_actions(folder / 'Modules/Native/actions.txt')
+        # Held and reversed poses that Native has no action of its own for.
+        self.actions['crouch_pose'] = (2.0, 'crouch_down', 50, 50)
+        duration = self.actions['walk_forward_crouch'][0]
+        self.actions['walk_backward_crouch'] = (duration, 'low_walk', 48, 0)
         # Bone offsets use OpenBRF's axis change, except the root's.
         self.offsets = [b['t'] if b['parent'] < 0 else np.array([b['t'][2], -b['t'][1], b['t'][0]])
                         for b in self.bones]
@@ -249,7 +253,7 @@ class Timeline:
             speeds += list(velocity[planted[:-1] & planted[1:] & (velocity > 0)])
         return float(np.median(speeds))
 
-    def add(self, actions, direction=None):
+    def add(self, actions, direction=None, level=False):
         """Append the named actions back to back; return (start, [duration of each])."""
         start, offset, lengths, centre = self.clock, 0.0, [], None
         samples = []
@@ -259,6 +263,9 @@ class Timeline:
             offset += frames[-1][0]
             lengths.append(frames[-1][0])
         poses = [self.warband.pose(r, f) for _, r, f in samples]
+        if level:  # the engine itself moves a jumping actor up and down
+            for _, root in poses:
+                root[2] = poses[0][1][2]
         first = len(self.times)
         centre = np.mean([p[1] for p in poses], axis=0) if direction else poses[0][1].copy()
         centre[2] = 0
@@ -318,42 +325,125 @@ class Timeline:
         out.save(path)
 
 
+# Morrowind group suffix, and Warband's suffixes for unarmed/one-handed, two-handed and polearm use.
+CLASSES = ('', '1h', '2c', '2w')
+
+
+def loop(timeline, group, start, length):
+    """Keys of a cycle that repeats as a whole."""
+    for name in ('start', 'loop start'):
+        timeline.key(start, f'{group}: {name}')
+    for name in ('loop stop', 'stop'):
+        timeline.key(start + length, f'{group}: {name}')
+
+
 def movement(timeline):
     # The engine plays a cycle at (actor speed / cycle speed). The cycle speed is the speed of
     # its planted foot, so the foot stays where it was put down.
+    ways = (('forward', (0, 1, 0)), ('back', (0, -1, 0)), ('left', (-1, 0, 0)), ('right', (1, 0, 0)))
+    names = {
+        '': ('{g}_{w}', '{g}_{w}'),
+        '1h': ('{g}_{w}_onehanded', '{g}_{w}_onehanded'),
+        '2c': ('{g}_{w}_greatsword', '{g}_{w}_twohanded'),
+        '2w': ('{g}_{w}_staff', '{g}_{w}_polearm'),
+    }
     for gait in ('walk', 'run'):
-        for way, warband_way, direction in (('forward', 'forward', (0, 1, 0)), ('back', 'backward', (0, -1, 0)),
-                                            ('left', 'left', (-1, 0, 0)), ('right', 'right', (1, 0, 0))):
-            for suffix, warband_suffix in (('', ''), ('1h', '_onehanded')):
+        for way, direction in ways:
+            warband_way = 'backward' if way == 'back' else way
+            for suffix in CLASSES:
+                pattern = names[suffix][way in ('left', 'right')]
+                action = pattern.format(g=gait, w=warband_way)
                 group = f'{gait}{way}{suffix}'
-                action = f'{gait}_{warband_way}{warband_suffix}'
                 start, (length,) = timeline.add([action], direction)
-                for name in ('start', 'loop start'):
-                    timeline.key(start, f'{group}: {name}')
-                for name in ('loop stop', 'stop'):
-                    timeline.key(start + length, f'{group}: {name}')
+                loop(timeline, group, start, length)
                 timeline.key(start + length * 0.02, 'soundgen: left')
                 timeline.key(start + length * 0.52, 'soundgen: right')
+    # Warband has a crouched walk forwards only; sidesteps keep Morrowind's.
+    for way, action, direction in (('forward', 'walk_forward_crouch', (0, 1, 0)),
+                                   ('back', 'walk_backward_crouch', (0, -1, 0))):
+        for suffix in CLASSES:
+            start, (length,) = timeline.add([action], direction)
+            loop(timeline, f'sneak{way}{suffix}', start, length)
+
+
+def stances(timeline, first_person=False):
+    idles = {'': 'stand_man', '1h': 'stand_single', '2c': 'stand_greatsword', '2w': 'stand_staff'}
+    for suffix, action in idles.items():
+        if first_person and not suffix:
+            continue
+        start, (length,) = timeline.add([action])
+        loop(timeline, f'idle{suffix}', start, length)
+    if first_person:
+        return
+    start, (length,) = timeline.add(['crouch_pose'])
+    loop(timeline, 'idlesneak', start, length)
+    turns = {'': 'single', '1h': 'single', '2c': 'greatsword', '2w': 'staff'}
+    for way in ('left', 'right'):
+        for suffix, warband in turns.items():
+            start, (length,) = timeline.add([f'turn_{way}_{warband}'])
+            loop(timeline, f'turn{way}{suffix}', start, length)
+    for suffix in CLASSES:
+        start, (up, air, land) = timeline.add(['jump', 'jump_loop', 'jump_end'], level=True)
+        for name, at in (('start', 0), ('loop start', up), ('loop stop', up + air), ('stop', up + air + land)):
+            timeline.key(start + at, f'jump{suffix}: {name}')
+
+
+WEAPONS = (('weapononehand', 'onehanded'), ('weapontwohand', 'twohanded'), ('weapontwowide', 'staff'))
 
 
 def attacks(timeline):
-    group = 'weapononehand'
-    for kind, warband in (('chop', 'overswing'), ('slash', 'slashleft'), ('slashright', 'slashright'),
-                          ('thrust', 'thrust')):
-        start, (ready, release) = timeline.add([f'ready_{warband}_onehanded', f'release_{warband}_onehanded'])
-        hit = min(max(timeline.reach(f'release_{warband}_onehanded'), 0.25), 0.85)
-        marks = [('start', 0), ('min attack', ready * 0.5), ('max attack', ready),
-                 ('min hit', ready + release * hit * 0.5), ('hit', ready + release * hit)]
-        for size in ('large', 'medium', 'small'):
-            marks += [(f'{size} follow start', ready + release * (hit + 0.05)), (f'{size} follow stop', ready + release)]
-        for name, at in marks:
-            timeline.key(start + at, f'{group}: {kind} {name}')
+    for group, weapon in WEAPONS:
+        for kind, warband in (('chop', 'overswing'), ('slash', 'slashleft'), ('slashright', 'slashright'),
+                              ('thrust', 'thrust')):
+            start, (ready, release) = timeline.add([f'ready_{warband}_{weapon}', f'release_{warband}_{weapon}'])
+            hit = min(max(timeline.reach(f'release_{warband}_{weapon}'), 0.25), 0.85)
+            marks = [('start', 0), ('min attack', ready * 0.5), ('max attack', ready),
+                     ('min hit', ready + release * hit * 0.5), ('hit', ready + release * hit)]
+            for size in ('large', 'medium', 'small'):
+                marks += [(f'{size} follow start', ready + release * (hit + 0.05)),
+                          (f'{size} follow stop', ready + release)]
+            for name, at in marks:
+                timeline.key(start + at, f'{group}: {kind} {name}')
+
+
+def guard(timeline, group, action):
+    """Raise the guard into Warband's held pose.
+
+    The action itself is only the start of the motion; the pose that is held is in its _keep
+    action, and Warband blends from one to the other.
+    """
+    actions = timeline.warband.actions
+    _, resource, begin, _ = actions[action]
+    actions[f'{action}_ready'] = (0.02, resource, begin, begin)
+    _, resource, begin, _ = actions[f'{action}_keep']
+    actions[f'{action}_held'] = (0.1, resource, begin, begin)
+    start, _ = timeline.add([f'{action}_ready'])
+    held, (length,) = timeline.add([f'{action}_held'])
+    for name, at in (('start', start), ('loop start', held), ('brutal guard hold', held),
+                     ('loop stop', held + length), ('stop', held + length)):
+        timeline.key(at, f'{group}: {name}')
+
+
+def blocks(timeline):
+    # Named by the side of the defender that is covered; "down" stops thrusts.
+    for suffix, weapon in (('', 'onehanded'), ('2c', 'twohanded'), ('2w', 'staff')):
+        for way in ('up', 'down', 'left', 'right'):
+            warband = 'forward' if way == 'down' else way
+            action = f'defend_{warband}_{weapon}'
+            if action not in timeline.warband.actions:
+                action = f'defend_{warband}_greatsword'
+            guard(timeline, f'warbandblock{way}{suffix}', action)
+    guard(timeline, 'warbandshield', 'defend_shield')
 
 
 def kick(timeline):
     start, (length,) = timeline.add(['kick_right_leg'])
     for name, at in (('start', 0.0), ('hit', length * 0.45), ('stop', length)):
         timeline.key(start + at, f'brutal_kick: {name}')
+
+
+def first_person_stances(timeline):
+    stances(timeline, first_person=True)
 
 
 def main():
@@ -368,14 +458,16 @@ def main():
 
     warband = Warband(args.warband)
     for skeleton, folder, steps, arm_offset in (
-            ('xbase_anim.nif', 'xbase_anim', (movement, attacks, kick), (0, 0, 0)),
-            ('xbase_anim.1st.nif', 'xbase_anim.1st', (attacks, kick), (0, 14, 3))):
+            ('xbase_anim.nif', 'xbase_anim', (movement, stances, attacks, blocks, kick), (0, 0, 0)),
+            ('xbase_anim.1st.nif', 'xbase_anim.1st', (first_person_stances, attacks, blocks, kick), (0, 14, 3))):
         timeline = Timeline(warband, Skeleton(nif, args.morrowind / skeleton), arm_offset)
         for step in steps:
             step(timeline)
         target = args.output / 'Animations' / folder / 'warband.kf'
         timeline.save(nif, target)
         print(f'{target}: {len(timeline.times)} poses, {len(timeline.keys)} keys')
+        female = args.output / 'Animations' / folder.replace('xbase_anim', 'xbase_anim_female') / 'warband.kf'
+        timeline.save(nif, female)
 
 
 if __name__ == '__main__':

@@ -80,8 +80,15 @@ def read_animation(r):
     return name, tracks, translation
 
 
+ANIMATIONS = struct.pack('<I', 13) + b'skeleton_anim'
+
+
 def load(path):
-    """All skeletons and animations of one file. Files that hold other sections are refused."""
+    """All skeletons and animations of one file.
+
+    Sections of other kinds cannot be measured without reading them, so one is skipped by
+    jumping to the animation section after it. A file with none is refused.
+    """
     r = Reader(Path(path).read_bytes())
     skeletons, animations = {}, {}
     while True:
@@ -99,4 +106,9 @@ def load(path):
                 name, tracks, translation = read_animation(r)
                 animations[name] = (tracks, translation)
         else:
-            raise ValueError(f'{path}: unsupported section {token!r}')
+            found = r.data.find(ANIMATIONS, r.pos)
+            if found < 0:
+                if animations:
+                    return skeletons, animations
+                raise ValueError(f'{path}: unsupported section {token!r}')
+            r.pos = found

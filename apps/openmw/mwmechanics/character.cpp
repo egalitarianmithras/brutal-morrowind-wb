@@ -8640,6 +8640,9 @@ namespace MWMechanics
             record->mId.getRefIdString() + " " + record->mModel + " " + record->mName);
         if (name.find("katana") == std::string::npos)
             return {};
+        // The one-handed set is held in both hands, so a shield or light keeps the ordinary one.
+        if (oneHanded && inventory.getSlot(MWWorld::InventoryStore::Slot_CarriedLeft) != inventory.end())
+            return {};
         return oneHanded ? "kt" : "dk";
     }
 

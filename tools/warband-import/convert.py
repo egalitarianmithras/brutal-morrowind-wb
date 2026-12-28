@@ -81,7 +81,12 @@ class Warband:
         self.index = {b['name']: i for i, b in enumerate(self.bones)}
         self.actions = read_actions(folder / 'Modules/Native/actions.txt')
         if module:
-            self.actions.update(read_actions(module / 'actions.txt'))
+            # An action whose animation cannot be read stays as Native has it.
+            for name, action in read_actions(module / 'actions.txt').items():
+                if action[1] in self.animations:
+                    self.actions[name] = action
+                elif name in self.actions and self.actions[name] != action:
+                    print(f'  {name}: {action[1]} not found, using Native')
         # Held and reversed poses that Native has no action of its own for.
         self.actions['crouch_pose'] = (2.0, 'crouch_down', 50, 50)
         duration = self.actions['walk_forward_crouch'][0]
@@ -536,7 +541,7 @@ def loop(timeline, group, start, length):
 
 
 STANCES = {'': 'stand_man', '1h': 'stand_single', '2c': 'stand_greatsword', '2w': 'stand_staff',
-           'ps': 'stand_single', 'kt': 'stand_single', 'dk': 'stand_greatsword'}
+           'ps': 'stand_single', 'kt': 'stand_greatsword', 'dk': 'stand_greatsword'}
 
 
 def movement(timeline, classes=CLASSES):
@@ -551,7 +556,7 @@ def movement(timeline, classes=CLASSES):
         'hh': ('{g}_{w}', '{g}_{w}'),  # Warband moves its legs the same way with fists up
         'ps': ('{g}_{w}_onehanded', '{g}_{w}_onehanded'),
     }
-    names.update(kt=names['1h'], dk=names['2c'])
+    names.update(kt=names['2c'], dk=names['2c'])
     for gait in ('walk', 'run'):
         for way, direction in ways:
             warband_way = 'backward' if way == 'back' else way
@@ -587,7 +592,7 @@ def stances(timeline, first_person=False, classes=CLASSES):
         start, (length,) = timeline.add(['crouch_pose'])
         loop(timeline, 'idlesneak', start, length)
     turns = {'': 'single', '1h': 'single', '2c': 'greatsword', '2w': 'staff', 'ps': 'single',
-             'kt': 'single', 'dk': 'greatsword'}
+             'kt': 'greatsword', 'dk': 'greatsword'}
     for way in ('left', 'right'):
         for suffix, warband in turns.items():
             if suffix not in classes:
@@ -618,7 +623,7 @@ WEAPONS = tuple(
 
 KATANA_WEAPONS = tuple(
     (group, suffix, [f'{warband}_{weapon}' for warband in ('overswing', 'slashleft', 'slashright', 'thrust')])
-    for group, suffix, weapon in (('weaponkatana', 'kt', 'onehanded'), ('weapondaikatana', 'dk', 'twohanded'))
+    for group, suffix, weapon in (('weaponkatana', 'kt', 'twohanded'), ('weapondaikatana', 'dk', 'twohanded'))
 )
 
 
@@ -716,7 +721,7 @@ def katana(timeline, first_person):
     stances(timeline, first_person, KATANA)
     attacks(timeline, KATANA_WEAPONS)
     katana_draws(timeline)
-    blocks(timeline, (('kt', 'onehanded'), ('dk', 'twohanded')))
+    blocks(timeline, (('kt', 'twohanded'), ('dk', 'twohanded')))
     recoils(timeline, KATANA_WEAPONS)
 
 

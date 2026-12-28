@@ -302,6 +302,10 @@ namespace MWMechanics
         float mWarbandLookYaw = 0.f; // Decaying sum of recent look input.
         float mWarbandLookPitch = 0.f;
         int mWarbandLookDir = 0; // Warband::Direction
+        bool mWarbandLookFresh = false; // No direction has been picked since the last attack.
+        bool mWarbandReleased = false;
+        MWWorld::Ptr mWarbandStowing; // A weapon still in hand while it is put on the back.
+        std::string mWarbandSettle; // The follow-up pose owed after a katana swing, or playing.
         float mBrutalFallPeakZ{ 0.f };
         bool mBrutalFallReleased{ false }; // A short tap still finishes the minimum raise.
         bool mBrutalFallPreview = false; // Airborne preparation before the quick/heavy decision.
@@ -583,6 +587,9 @@ namespace MWMechanics
         std::string warbandGuardGroup(bool shield) const;
         void updateWarbandRecoil();
         std::string_view warbandAnimationSet(int weaponType) const;
+        void updateWarbandSettle();
+        bool startWarbandStow(const MWWorld::Ptr& old, const MWWorld::Ptr& next, int nextType);
+        bool updateWarbandStow();
         bool warbandPolearmShield(int weaponType) const;
         bool warbandWeaponHitsWall();
         std::optional<osg::Vec3f> mWarbandWallTip; // Where the swinging weapon's tip was last frame.

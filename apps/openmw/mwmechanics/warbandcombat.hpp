@@ -61,6 +61,20 @@ namespace MWMechanics::Warband
         return pitch < 0.f ? Up : Down;
     }
 
+    // Enough movement to pick a direction when none is held: a quarter of the usual.
+    inline bool movedSlightly(float yaw, float pitch)
+    {
+        const float sensitivity = Settings::game().mWarbandAttackSensitivity / 100.f;
+        return std::hypot(yaw, pitch) * sensitivity >= lookThreshold / 4;
+    }
+
+    inline Direction dominantDirection(float yaw, float pitch)
+    {
+        if (std::abs(yaw) > std::abs(pitch))
+            return yaw > 0.f ? Right : Left;
+        return pitch < 0.f ? Up : Down;
+    }
+
     // The block that stops an attack.
     inline Direction counter(Direction attack)
     {

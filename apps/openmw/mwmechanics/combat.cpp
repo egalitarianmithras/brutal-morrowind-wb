@@ -1119,6 +1119,22 @@ namespace MWMechanics
             return contact && std::isfinite(contact->gap) && contact->gap <= sNpcGuardContactMargin;
         }
 
+        // A parried blow wears the weapon as much as a blocked one wears a shield.
+        void wearParryingWeapon(float damage, const MWWorld::Ptr& weapon, const MWWorld::Ptr& holder)
+        {
+            if (!Warband::enabled())
+            {
+                MWWorld::Ptr item = weapon;
+                MWMechanics::reduceWeaponCondition(damage, true, item, holder);
+                return;
+            }
+            int health = weapon.getClass().getItemHealth(weapon);
+            health -= std::min(health, std::max(1, static_cast<int>(damage)));
+            weapon.getCellRef().setCharge(health);
+            if (health == 0)
+                holder.getClass().getInventoryStore(holder).unequipItem(weapon);
+        }
+
         // Warband's own weapon-on-weapon clash, if the player has imported it.
         bool playWarbandClash(const MWWorld::Ptr& blocker)
         {
@@ -1154,7 +1170,7 @@ namespace MWMechanics
             if (parrying != inv.end())
             {
                 MWWorld::Ptr parryWeapon = *parrying;
-                MWMechanics::reduceWeaponCondition(damage, true, parryWeapon, blocker);
+                wearParryingWeapon(damage, parryWeapon, blocker);
             }
             const auto sounds = MWBase::Environment::get().getSoundManager();
             // Every deflection has a contact impact. The versus grind belongs to
@@ -1316,6 +1332,19 @@ namespace MWMechanics
         const MWWorld::Ptr& weapon, float damage, float attackStrength, const osg::Vec3f& hitPosition,
         int contactPart, bool brutalPowered);
 
+    bool warbandCanParry(const MWWorld::Ptr& actor)
+    {
+        if (!actor.getClass().hasInventoryStore(actor))
+            return false;
+        const auto& inventory = actor.getClass().getInventoryStore(actor);
+        const auto right = inventory.getSlot(MWWorld::InventoryStore::Slot_CarriedRight);
+        if (right == inventory.end() || right->getType() != ESM::Weapon::sRecordId)
+            return false; // fists
+        const ESM::Weapon* record = right->get<ESM::Weapon>()->mBase;
+        return getWeaponType(record->mData.mType)->mWeaponClass == ESM::WeaponType::Melee
+            && Misc::StringUtils::lowerCase(record->mModel).find("dagger") == std::string::npos;
+    }
+
     bool blockMeleeAttack(const MWWorld::Ptr& attacker, const MWWorld::Ptr& blocker, const MWWorld::Ptr& weapon,
         float damage, float attackStrength, const osg::Vec3f& hitPosition, int contactPart, bool brutalPowered)
     {
@@ -1403,6 +1432,8 @@ namespace MWMechanics
                     blockerStats.mBrutalParryResult = BrutalParry_Broken;
                 return false;
             }
+            if (Warband::enabled() && !carriesShield && !warbandCanParry(blocker))
+                return false;
             if (Warband::enabled() && !carriesShield)
             {
                 // A raised guard shows its direction; an NPC's brace during its own swing does not.
@@ -1528,7 +1559,7 @@ namespace MWMechanics
             if (right == inventory.end() || right->getType() != ESM::Weapon::sRecordId)
                 return false;
             MWWorld::Ptr parrying = *right;
-            reduceWeaponCondition(damage, true, parrying, blocker);
+            wearParryingWeapon(damage, parrying, blocker);
             if (!playWarbandClash(blocker) && Settings::game().mBrutalCombatSounds)
                 MWBase::Environment::get().getSoundManager()->playSound3D(blocker,
                     ESM::RefId::stringRefId("Brutal Sword Contact"), 1.f, 1.f);
@@ -1914,7 +1945,7 @@ namespace MWMechanics
                 if (right == inventory.end() || right->getType() != ESM::Weapon::sRecordId)
                     return unblocked;
                 MWWorld::Ptr parrying = *right;
-                reduceWeaponCondition(damage, true, parrying, blocker);
+                wearParryingWeapon(damage, parrying, blocker);
                 if (Settings::game().mBrutalCombatSounds)
                     sounds->playSound3D(blocker, ESM::RefId::stringRefId("Brutal Sword Contact"), 1.f, 1.f);
                 if (player)

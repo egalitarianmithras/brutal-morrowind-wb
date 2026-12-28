@@ -7253,9 +7253,13 @@ namespace MWRender
         if (showWeapon)
         {
             const MWWorld::InventoryStore& inv = mPtr.getClass().getInventoryStore(mPtr);
-            MWWorld::ConstContainerStoreIterator weapon = inv.getSlot(MWWorld::InventoryStore::Slot_CarriedRight);
-            if (weapon != inv.end())
+            MWWorld::ConstContainerStoreIterator equipped = inv.getSlot(MWWorld::InventoryStore::Slot_CarriedRight);
+            const MWWorld::ConstPtr shown = !mShownWeapon.isEmpty() ? mShownWeapon
+                : equipped != inv.end()                             ? MWWorld::ConstPtr(*equipped)
+                                                                    : MWWorld::ConstPtr();
+            if (!shown.isEmpty())
             {
+                const MWWorld::ConstPtr* weapon = &shown;
                 osg::Vec4f glowColor = weapon->getClass().getEnchantmentColor(*weapon);
                 const VFS::Path::Normalized mesh = weapon->getClass().getCorrectedModel(*weapon);
                 addOrReplaceIndividualPart(ESM::PRT_Weapon, MWWorld::InventoryStore::Slot_CarriedRight, 1, mesh,

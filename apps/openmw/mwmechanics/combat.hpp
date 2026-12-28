@@ -63,6 +63,9 @@ namespace MWMechanics
         BrutalParry_Timed = 3, // our timed parry: deflected and the attacker recoils
     };
 
+    /// Under Warband, can this fighter's weapon block? Fists and daggers cannot.
+    bool warbandCanParry(const MWWorld::Ptr& actor);
+
     bool blockMeleeAttack(const MWWorld::Ptr& attacker, const MWWorld::Ptr& blocker, const MWWorld::Ptr& weapon,
         float damage, float attackStrength, const osg::Vec3f& hitPosition, int contactPart, bool brutalPowered = false);
 

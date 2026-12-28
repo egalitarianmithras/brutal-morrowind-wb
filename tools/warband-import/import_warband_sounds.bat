@@ -21,7 +21,9 @@ $names += 's_swordClash2.wav', 's_swordClash3.wav'
 $target = Join-Path $env:OUTDIR 'Sound\warband\clash'
 New-Item -ItemType Directory -Force -Path $target | Out-Null
 $count = 0
+$missing = @()
 foreach ($name in $names) {
+    $before = $count
     foreach ($dir in 'Modules\Native\Sounds', 'Sounds') {
         $from = Join-Path $game (Join-Path $dir $name)
         if (Test-Path -LiteralPath $from) {
@@ -30,6 +32,8 @@ foreach ($name in $names) {
             break
         }
     }
+    if ($count -eq $before) { $missing += $name }
 }
 if ($count -eq 0) { throw 'None of the clash sounds were found in that Warband folder.' }
 Write-Host "Done: copied $count of $($names.Count) sounds to $target"
+if ($missing) { Write-Host "Not in your Warband install (this is fine): $($missing -join ', ')" }

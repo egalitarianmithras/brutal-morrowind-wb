@@ -231,6 +231,7 @@ namespace MWRender
         VFS::Path::Normalized mHairModel;
         ViewMode mViewMode;
         std::optional<ViewMode> mPlayerDeathView;
+        MWWorld::ConstPtr mShownWeapon;
         bool mShowWeapons;
         bool mShowCarriedLeft;
 
@@ -789,6 +790,9 @@ namespace MWRender
 
         bool getWeaponsShown() const override { return mShowWeapons; }
         void showWeapons(bool showWeapon) override;
+        /// Hold this weapon instead of the equipped one; an empty pointer ends that.
+        void setShownWeapon(const MWWorld::ConstPtr& weapon) { mShownWeapon = weapon; }
+        bool hasShownWeapon() const { return !mShownWeapon.isEmpty(); }
 
         bool updateCarriedLeftVisible(const int weaptype) const override;
         bool getCarriedLeftShown() const override { return mShowCarriedLeft; }

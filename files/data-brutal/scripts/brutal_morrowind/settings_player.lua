@@ -39,6 +39,7 @@ local function apply()
     end
     types.Actor.setBrutalGroundFinisherHealth(self,S.mode('groundFinisherHealth'))
     types.Actor.setWarbandAttackSensitivity(self,S.mode('warbandDirectionSensitivity'))
+    types.Actor.setWarbandDirectionDelay(self,S.mode('warbandDirectionDelay'))
     if types.Actor.setBrutalStaminaJump then
         local jumpModes={off=0,darkMessiah=1,vanilla=2}
         types.Actor.setBrutalStaminaJump(self,jumpModes[S.mode('staminaJump')] or 1)

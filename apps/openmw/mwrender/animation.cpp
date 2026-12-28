@@ -1536,7 +1536,9 @@ namespace MWRender
             && (polearm || kfname.starts_with("animations/brutal_fp_dagger/"));
         animsrc->mImportedDaggerArms = importedFamily && kfname.starts_with("animations/brutal_fp_dagger/");
         animsrc->mImportedPairedArms = paired;
-        animsrc->mImportedBow = kfname.starts_with("animations/brutal_fp_bow/");
+        // Warband's bow shot is timed like Morrowind's only through this, for the string.
+        animsrc->mImportedBow
+            = kfname.starts_with("animations/brutal_fp_bow/") || kfname.ends_with("/warband.kf");
         if (Settings::game().mSmoothAnimTransitions || importedNpc || importedFamily)
         {
             constexpr VFS::Path::ExtensionView yaml("yaml");
@@ -3045,7 +3047,8 @@ namespace MWRender
     float Animation::mapToOriginalGroupTime(std::string_view group, float time, bool relative) const
     {
         const auto state = mStates.find(group);
-        if (state == mStates.end() || !state->second.mSource || !state->second.mSource->mImportedBow)
+        if (state == mStates.end() || !state->second.mSource || !state->second.mSource->mImportedBow
+            || group != "bowandarrow")
             return time;
         const AnimSource* playing = state->second.mSource.get();
         const auto key = std::make_pair(std::string(group), playing);

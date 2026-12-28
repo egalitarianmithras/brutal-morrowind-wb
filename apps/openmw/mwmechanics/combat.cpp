@@ -1135,22 +1135,6 @@ namespace MWMechanics
                 holder.getClass().getInventoryStore(holder).unequipItem(weapon);
         }
 
-        // Warband's own weapon-on-weapon clash, if the player has imported it.
-        bool playWarbandClash(const MWWorld::Ptr& blocker)
-        {
-            if (!Warband::enabled())
-                return false;
-            const VFS::Manager* vfs = MWBase::Environment::get().getResourceSystem()->getVFS();
-            std::vector<VFS::Path::Normalized> files;
-            for (const auto& file : vfs->getRecursiveDirectoryIterator(std::string_view("sound/warband/clash/")))
-                files.emplace_back(file);
-            if (files.empty())
-                return false;
-            auto& prng = MWBase::Environment::get().getWorld()->getPrng();
-            const auto& file = files[Misc::Rng::rollDice(static_cast<int>(files.size()), prng)];
-            return MWBase::Environment::get().getSoundManager()->playSound3D(blocker, file, 1.f, 1.f) != nullptr;
-        }
-
         bool parryMeleeAttack(const MWWorld::Ptr& attacker, const MWWorld::Ptr& blocker, float damage)
         {
             MWMechanics::CreatureStats& stats = blocker.getClass().getCreatureStats(blocker);
@@ -1175,7 +1159,7 @@ namespace MWMechanics
             const auto sounds = MWBase::Environment::get().getSoundManager();
             // Every deflection has a contact impact. The versus grind belongs to
             // a clinch that actually starts, rather than the wider timed-parry window.
-            if (!playWarbandClash(blocker)
+            if (!playWarbandSound(blocker, "clash")
                 && !sounds->playSound3D(blocker, ESM::RefId::stringRefId("Brutal Sword Contact"), 1.f, 1.f))
                 sounds->playSound3D(blocker, ESM::RefId::stringRefId("Heavy Armor Hit"), 1.f, 1.f);
             // Warband has its own parried reaction instead of the stagger.
@@ -1331,6 +1315,22 @@ namespace MWMechanics
     static bool resolveMeleeBlock(const MWWorld::Ptr& attacker, const MWWorld::Ptr& blocker,
         const MWWorld::Ptr& weapon, float damage, float attackStrength, const osg::Vec3f& hitPosition,
         int contactPart, bool brutalPowered);
+
+    bool playWarbandSound(const MWWorld::Ptr& source, std::string_view folder)
+    {
+        if (!Warband::enabled())
+            return false;
+        const VFS::Manager* vfs = MWBase::Environment::get().getResourceSystem()->getVFS();
+        const std::string path = "sound/warband/" + std::string(folder) + "/";
+        std::vector<VFS::Path::Normalized> files;
+        for (const auto& file : vfs->getRecursiveDirectoryIterator(std::string_view(path)))
+            files.emplace_back(file);
+        if (files.empty())
+            return false;
+        auto& prng = MWBase::Environment::get().getWorld()->getPrng();
+        const auto& file = files[Misc::Rng::rollDice(static_cast<int>(files.size()), prng)];
+        return MWBase::Environment::get().getSoundManager()->playSound3D(source, file, 1.f, 1.f) != nullptr;
+    }
 
     bool warbandCanParry(const MWWorld::Ptr& actor)
     {
@@ -1560,7 +1560,7 @@ namespace MWMechanics
                 return false;
             MWWorld::Ptr parrying = *right;
             wearParryingWeapon(damage, parrying, blocker);
-            if (!playWarbandClash(blocker) && Settings::game().mBrutalCombatSounds)
+            if (!playWarbandSound(blocker, "clash") && Settings::game().mBrutalCombatSounds)
                 MWBase::Environment::get().getSoundManager()->playSound3D(blocker,
                     ESM::RefId::stringRefId("Brutal Sword Contact"), 1.f, 1.f);
             spendBrutalBlockStamina(attacker, blocker, false);

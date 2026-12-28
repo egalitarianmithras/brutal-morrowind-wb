@@ -64,6 +64,9 @@ namespace MWMechanics
     };
 
     /// Under Warband, can this fighter's weapon block? Fists and daggers cannot.
+    /// Play one of the sounds imported from Warband into sound/warband/<folder>/.
+    bool playWarbandSound(const MWWorld::Ptr& source, std::string_view folder);
+
     bool warbandCanParry(const MWWorld::Ptr& actor);
 
     bool blockMeleeAttack(const MWWorld::Ptr& attacker, const MWWorld::Ptr& blocker, const MWWorld::Ptr& weapon,

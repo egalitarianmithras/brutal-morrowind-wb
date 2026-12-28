@@ -61,7 +61,8 @@ renderers.warbandSlider=function(value,set,opts)
         }},
         button(' > ',step),
         gap,
-        {template=I.MWUI.templates.textNormal,props={text=tostring(value)..'%'}},
+        {template=I.MWUI.templates.textNormal,props={text=opts.tenths and (value==0 and 'Off' or string.format('%.1f s',value/10))
+            or tostring(value)..'%'}},
     }}
 end
 -- Without the imported Dark Messiah data the page says which components are off.
@@ -80,6 +81,7 @@ local options={setting('enabled','checkbox'),setting('allowThirdPerson','checkbo
     {key='sprintBinding',renderer='inputBinding',argument={key=bindings.SPRINT,type='action'},name='Blank',default=D.sprintBinding},
     {key='wipeBinding',renderer='inputBinding',argument={key=bindings.WIPE,type='trigger'},name='Blank',default=D.wipeBinding},
     setting('warbandDirectionSensitivity','warbandSlider',{min=25,max=300,step=5}),
+    setting('warbandDirectionDelay','warbandSlider',{min=0,max=30,step=1,tenths=true}),
     setting('warbandKatanaAnimations','checkbox'),
 }
 for _,key in ipairs({

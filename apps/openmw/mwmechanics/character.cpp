@@ -1335,13 +1335,16 @@ namespace MWMechanics
             }
         }
 
-        // Warband archers and crossbowmen keep hold of the weapon while crouched.
+        // Warband has no bare-handed idles: a drawn weapon has its own crouch.
         if (mIdleState == CharState_IdleSneak && Warband::enabled()
-            && (mWeaponType == ESM::Weapon::MarksmanBow || mWeaponType == ESM::Weapon::MarksmanCrossbow))
+            && (isRealWeapon(mWeaponType) || mWeaponType == ESM::Weapon::HandToHand)
+            && mWeaponType != ESM::Weapon::MarksmanCrossbow)
         {
-            const std::string armed = idleGroup + std::string(shortGroup);
+            std::string armed = idleGroup + std::string(shortGroup);
+            if (!mAnimation->hasAnimation(armed))
+                armed = fallbackShortWeaponGroup(idleGroup);
             if (mAnimation->hasAnimation(armed))
-                idleGroup = armed;
+                idleGroup = std::move(armed);
         }
 
         MWRender::Animation::AnimPriority priority = getIdlePriority(mIdleState);
@@ -1643,7 +1646,12 @@ namespace MWMechanics
         if (evt.substr(0, 7) == "sound: ")
         {
             MWBase::SoundManager* sndMgr = MWBase::Environment::get().getSoundManager();
-            sndMgr->playSound3D(mPtr, ESM::RefId::stringRefId(evt.substr(7)), 1.0f, 1.0f);
+            const std::string_view id = evt.substr(7);
+            if (mWeaponType == ESM::Weapon::MarksmanBow
+                && ((Misc::StringUtils::ciEqual(id, "bowpull") && playWarbandSound(mPtr, "bow_pull"))
+                    || (Misc::StringUtils::ciEqual(id, "bowshoot") && playWarbandSound(mPtr, "bow_release"))))
+                return;
+            sndMgr->playSound3D(mPtr, ESM::RefId::stringRefId(id), 1.0f, 1.0f);
             return;
         }
 
@@ -1902,7 +1910,8 @@ namespace MWMechanics
             if (mReadyToHit)
             {
                 MWWorld::ConstPtr ammo;
-                if (mPtr == getPlayer() && mWeaponType == ESM::Weapon::MarksmanBow && brutalDmFirstPerson())
+                if (mPtr == getPlayer() && mWeaponType == ESM::Weapon::MarksmanBow
+                    && (brutalDmFirstPerson() || Warband::enabled()))
                 {
                     const auto& inv = charClass.getInventoryStore(mPtr);
                     const auto slot = inv.getSlot(MWWorld::InventoryStore::Slot_Ammunition);
@@ -3564,7 +3573,7 @@ namespace MWMechanics
         bool animPlaying = false;
         ESM::WeaponType::Class weapclass = getWeaponType(mWeaponType)->mWeaponClass;
         const bool canRepeatBow = mPtr == getPlayer() && mWeaponType == ESM::Weapon::MarksmanBow
-            && weaptype == mWeaponType && ammunition && brutalDmFirstPerson();
+            && weaptype == mWeaponType && ammunition && (brutalDmFirstPerson() || Warband::enabled());
         const double bowTime = canRepeatBow ? brutalSimulationTime() : 0.;
         if (!canRepeatBow || weaponChanged || (mBrutalBowRepeatUntil >= 0. && bowTime > mBrutalBowRepeatUntil))
         {
@@ -4261,11 +4270,30 @@ namespace MWMechanics
                 mWarbandLookFresh = true;
             }
             mWarbandReleased = released;
+            const auto& lookStats = cls.getCreatureStats(mPtr);
+            const float delay = Settings::game().mWarbandDirectionDelay / 10.f;
+            if (lookStats.getAttackingOrSpell() || lookStats.mBrutalBlockRequested
+                || mUpperBodyState > UpperBodyState::WeaponEquipped)
+                mWarbandQuiet = 0.f;
+            else if (std::hypot(look[2], look[0]) > 0.0001f)
+            {
+                if (delay > 0.f && mWarbandQuiet >= delay)
+                {
+                    mWarbandLookYaw = look[2];
+                    mWarbandLookPitch = look[0];
+                    mWarbandLookFresh = mWarbandAnyMove = true;
+                }
+                mWarbandQuiet = 0.f;
+            }
+            else
+                mWarbandQuiet += duration;
+            // After the quiet any real movement counts; a single count of mouse jitter does not.
             const bool slight = mWarbandLookFresh
-                && Warband::movedSlightly(mWarbandLookYaw, mWarbandLookPitch);
+                && (mWarbandAnyMove ? std::hypot(mWarbandLookYaw, mWarbandLookPitch) >= 0.003f
+                                    : Warband::movedSlightly(mWarbandLookYaw, mWarbandLookPitch));
             if (slight)
             {
-                mWarbandLookFresh = false;
+                mWarbandLookFresh = mWarbandAnyMove = false;
                 mWarbandLookDir = Warband::dominantDirection(mWarbandLookYaw, mWarbandLookPitch);
             }
             else if (!mWarbandLookFresh)

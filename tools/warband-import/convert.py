@@ -317,12 +317,14 @@ class Timeline:
             speeds += list(velocity[planted[:-1] & planted[1:] & (velocity > 0)])
         return float(np.median(speeds))
 
-    def with_arms(self, delta, stance):
+    def with_arms(self, delta, stance, left_only=False):
         """A pose with the arms of another, carried by its own chest."""
         chest = self.warband.index['thorax']
         turn = delta[chest] @ stance[chest].T
         arms = ('shoulder', 'upperarm', 'forearm', 'hand', 'item')
-        return [turn @ stance[i] if b['name'].split('.')[0] in arms else delta[i]
+        return [turn @ stance[i]
+                if b['name'].split('.')[0] in arms and (not left_only or b['name'].endswith('.L'))
+                else delta[i]
                 for i, b in enumerate(self.warband.bones)]
 
     def grip(self, resource, frame):
@@ -403,6 +405,45 @@ class Timeline:
                                   else quat_matrix(own / np.linalg.norm(own)))
         return world
 
+    def morrowind_draw(self, time):
+        """How far behind the grip and above it Morrowind's draw hand is, a time into its shot."""
+        at, world = self.vanilla.span('bowandarrow', 'shoot start', 'shoot max attack')[0] + time, {}
+        for name in self.animated:
+            parent = self.skeleton.parent.get(name)
+            base = world.get(parent, self.skeleton.rotation.get(parent, np.eye(3)))
+            own = self.vanilla.rotation(name, at)
+            world[name] = base @ (self.skeleton.node[name].rotation if own is None
+                                  else quat_matrix(own / np.linalg.norm(own)))
+        sk, place = self.skeleton, self.placer(world)
+        palm = place('Bip01 L Hand') + world['Bip01 L Hand'] @ self.palm()
+        local = world['Weapon Bone'].T @ (palm - place('Weapon Bone'))
+        return -local[0], local[1]
+
+    def aim(self, world, level, hold, draw):
+        """Level the bow so the arrow points straight ahead, and put the draw hand on the string.
+
+        `level` and `hold` run from 0 (Warband's pose) to 1; `draw` is the time into
+        Morrowind's shot whose string position the hand takes.
+        """
+        bow = world['Weapon Bone']
+        ahead = np.array([0.0, 1.0, 0.0])
+        arrow = bow[:, 0] * (1 - level) + ahead * level
+        arrow /= np.linalg.norm(arrow)
+        limbs = bow[:, 1] * (1 - level) + np.array([0.0, 0.0, 1.0]) * level
+        limbs -= (limbs @ arrow) * arrow
+        limbs /= np.linalg.norm(limbs)
+        world['Weapon Bone'] = np.stack([arrow, limbs, np.cross(arrow, limbs)], axis=1)
+        if hold <= 0:
+            return
+        place = self.placer(world)
+        grip = place('Bip01 L Hand') + world['Bip01 L Hand'] @ self.palm()
+        back, above = self.morrowind_draw(draw)
+        sk = self.skeleton
+        in_right = sk.rotation['Bip01 R Hand'].T @ (sk.position['Weapon Bone'] - sk.position['Bip01 R Hand'])
+        wrist = grip + limbs * above - arrow * back - world['Bip01 R Hand'] @ in_right
+        now = place('Bip01 R Hand')
+        self.reach_arm(world, place, 'R', now + hold * (wrist - now))
+
     def bow_grip(self, world, left):
         """Record where the Weapon Bone sits in the right hand: its usual place, or for a bow
         the palm of the left hand."""
@@ -413,12 +454,15 @@ class Timeline:
             offset = world['Bip01 R Hand'].T @ (grip - place('Bip01 R Hand'))
         self.held.append(offset)
 
-    def add(self, actions, direction=None, level=False, arms=None, hold=None, pace=None, bow=False):
+    def add(self, actions, direction=None, level=False, arms=None, hold=None, pace=None, bow=False,
+            left_only=False, shot=None):
         """Append the named actions back to back; return (start, [duration of each]).
 
         `arms` names an action whose first pose the arms keep throughout; `hold` names a
         Morrowind cycle whose first arm pose is held still instead. `pace` is the (length, speed)
         a cycle must have, to step like another. `bow` puts the weapon in the left hand.
+        `left_only` keeps only the left arm in the `arms` pose. `shot` gives, for a time into a
+        bow shot, how far the bow is levelled and the draw hand is on the string.
         """
         start, offset, lengths, centre = self.clock, 0.0, [], None
         hold = self.posed(hold) if hold else None
@@ -436,7 +480,7 @@ class Timeline:
         if arms:
             _, resource, frame = self.frames(arms)[0]
             stance, _ = self.warband.pose(resource, frame)
-            poses = [(self.with_arms(delta, stance), root) for delta, root in poses]
+            poses = [(self.with_arms(delta, stance, left_only), root) for delta, root in poses]
         if level:  # the engine itself moves a jumping actor up and down
             for _, root in poses:
                 root[2] = poses[0][1][2]
@@ -483,6 +527,8 @@ class Timeline:
                 # Morrowind's bow: the arrow along X, the limbs along Y.
                 arrow, limbs = -axes[:, 2], axes[:, 0]
                 world['Weapon Bone'] = np.stack([arrow, limbs, np.cross(arrow, limbs)], axis=1)
+                if shot:
+                    self.aim(world, *shot(t))
             self.bow_grip(world, bow)
             for name in self.animated:
                 parent = self.skeleton.parent.get(name)
@@ -604,7 +650,7 @@ class Timeline:
 # How far the dai-katana's hands move in the shouldered stance: right, forward, up.
 SHOULDER_SHIFT = np.array([6.0, 0.0, 0.0])
 # Words in a Warband action's name that mean both hands hold the weapon.
-TWO_HANDED = ('twohanded', 'greatsword', 'staff', 'polearm', 'crossbow', 'shoulder')
+TWO_HANDED = ('twohanded', 'greatsword', 'staff', 'polearm', 'shoulder')
 # Morrowind group suffix, and Warband's suffixes for unarmed/one-handed, two-handed and polearm use.
 CLASSES = ('', '1h', '2c', '2w', 'hh', 'ps')  # ps: a polearm carried with a shield
 KATANA = ('kt', 'dk')  # katana and dai-katana, written to a file of their own
@@ -664,16 +710,19 @@ def movement(timeline, paces, classes=CLASSES):
 
 def stances(timeline, first_person=False, classes=CLASSES):
     for suffix, action in STANCES.items():
-        if suffix not in classes or (first_person and not suffix):
+        # Standing with nothing drawn stays as Morrowind has it, for men and women.
+        if suffix not in classes or not suffix:
             continue
         start, (length,) = timeline.add([action])
         loop(timeline, f'idle{suffix}', start, length)
     if first_person:
         return
-    if '' in classes:
-        start, (length,) = timeline.add(['crouch_pose'])
-        loop(timeline, 'idlesneak', start, length)
-    turns = {'': 'single', '1h': 'single', '2c': 'greatsword', '2w': 'staff', 'ps': 'single',
+    # A crouch for each kind of drawn weapon; the engine looks them up by these names.
+    for suffix in classes:
+        if suffix in ('1h', '2c', '2w'):
+            start, (length,) = timeline.add(['crouch_pose'])
+            loop(timeline, f'idlesneak{suffix}', start, length)
+    turns = {'1h': 'single', '2c': 'greatsword', '2w': 'staff', 'ps': 'single',
              'kt': 'greatsword', 'dk': 'greatsword'}
     for way in ('left', 'right'):
         for suffix, warband in turns.items():
@@ -827,52 +876,85 @@ def settles(timeline):
             timeline.key(start + length, f'warbandsettle{kind}{suffix}: stop')
 
 
-# Morrowind's short group, Warband's stance for it, and whether the left hand holds it.
-RANGED = (('bow', 'bowandarrow', 'stand_man', True), ('crossbow', 'crossbow', 'stand_crossbow', False))
+def smooth(x):
+    x = min(max(x, 0.0), 1.0)
+    return x * x * (3 - 2 * x)
+
+
+# Morrowind's shot, in seconds from its start: the string is taken up, drawn to the full,
+# loosed, and followed through. The bow's own string moves on this clock.
+NOCK, FULL, LOOSE, DONE = 0.933, 1.333, 1.467, 1.933
+
+
+def draw_shot(time):
+    """An ordinary shot: (bow levelled, hand on the string, Morrowind's draw time)."""
+    hold = smooth((time - 0.3) / (NOCK - 0.3)) * (1 - smooth((time - LOOSE) / 0.2))
+    return smooth(time / 0.6), hold, min(max(time, NOCK), FULL)
+
+
+def quick_shot(time):
+    """The next arrow straight after a shot, with the bow still up."""
+    hold = smooth(time / 0.25) * (1 - smooth((time - 0.75) / 0.2))
+    return 1.0, hold, NOCK + (FULL - NOCK) * min(max((time - 0.3) / 0.35, 0.0), 1.0)
 
 
 def ranged(timeline, first_person, paces):
-    for suffix, group, stance, bow in RANGED:
-        start, (length,) = timeline.add([stance], bow=bow)
-        loop(timeline, f'idle{suffix}', start, length)
-        if not first_person:
-            # Warband's legs, with the arms keeping the stance.
-            for gait in ('walk', 'run'):
-                for way, direction in (('forward', (0, 1, 0)), ('back', (0, -1, 0)),
-                                       ('left', (-1, 0, 0)), ('right', (1, 0, 0))):
-                    action = f'{gait}_{"backward" if way == "back" else way}_onehanded'
-                    start, (length,) = timeline.add([action], direction, arms=stance, bow=bow,
-                                                    pace=paces[f'{gait}{way}1h'])
-                    loop(timeline, f'{gait}{way}{suffix}', start, length)
-                    timeline.key(start + length * 0.02, 'soundgen: left')
-                    timeline.key(start + length * 0.52, 'soundgen: right')
-            start, (length,) = timeline.add(['crouch_pose'], arms=stance, bow=bow)
-            loop(timeline, f'idlesneak{suffix}', start, length)
-            for way, action, direction in (('forward', 'walk_forward_crouch', (0, 1, 0)),
-                                           ('back', 'walk_backward_crouch', (0, -1, 0))):
-                start, (length,) = timeline.add([action], direction, arms=stance, bow=bow)
-                loop(timeline, f'sneak{way}{suffix}', start, length)
-            for way in ('left', 'right'):
-                start, (length,) = timeline.add([f'turn_{way}_single'], arms=stance, bow=bow)
-                loop(timeline, f'turn{way}{suffix}', start, length)
-            start, (up, air, land) = timeline.add(['jump', 'jump_loop', 'jump_end'], level=True, arms=stance,
-                                                  bow=bow)
-            for name, at in (('start', 0), ('loop start', up), ('loop stop', up + air), ('stop', up + air + land)):
-                timeline.key(start + at, f'jump{suffix}: {name}')
+    # Warband's bow. Crossbows stay Morrowind's.
+    warband = timeline.warband
+    stance = 'stand_man'
+    start, (length,) = timeline.add([stance], bow=True)
+    loop(timeline, 'idlebow', start, length)
+    if not first_person:
+        # Warband's bare-handed gait: the right arm swings while the left keeps the bow.
+        for gait in ('walk', 'run'):
+            for way, direction in (('forward', (0, 1, 0)), ('back', (0, -1, 0)),
+                                   ('left', (-1, 0, 0)), ('right', (1, 0, 0))):
+                action = f'{gait}_{"backward" if way == "back" else way}'
+                start, (length,) = timeline.add([action], direction, arms=stance, bow=True, left_only=True,
+                                                pace=paces[f'{gait}{way}'])
+                loop(timeline, f'{gait}{way}bow', start, length)
+                timeline.key(start + length * 0.02, 'soundgen: left')
+                timeline.key(start + length * 0.52, 'soundgen: right')
+        start, (length,) = timeline.add(['crouch_pose'], arms=stance, bow=True)
+        loop(timeline, 'idlesneakbow', start, length)
+        for way, action, direction in (('forward', 'walk_forward_crouch', (0, 1, 0)),
+                                       ('back', 'walk_backward_crouch', (0, -1, 0))):
+            start, (length,) = timeline.add([action], direction, arms=stance, bow=True)
+            loop(timeline, f'sneak{way}bow', start, length)
+        for way in ('left', 'right'):
+            start, (length,) = timeline.add([f'turn_{way}_single'], arms=stance, bow=True)
+            loop(timeline, f'turn{way}bow', start, length)
+        start, (up, air, land) = timeline.add(['jump', 'jump_loop', 'jump_end'], level=True, arms=stance,
+                                              bow=True)
+        for name, at in (('start', 0), ('loop start', up), ('loop stop', up + air), ('stop', up + air + land)):
+            timeline.key(start + at, f'jumpbow: {name}')
 
-        start, (ready, release) = timeline.add([f'ready_{suffix}', f'release_{suffix}'], bow=bow)
-        marks = [('start', 0), ('attach', ready * 0.2), ('min attack', ready * 0.5), ('max attack', ready),
-                 ('min hit', ready + 0.01), ('release', ready + 0.04)]
-        if bow:  # the crossbow's reload stays Morrowind's, which is its follow-through
-            marks += [('follow start', ready + 0.06), ('follow attach', ready + release * 0.9),
-                      ('follow stop', ready + release)]
-        for name, at in marks:
-            timeline.key(start + at, f'{group}: shoot {name}')
+    _, ready, ready_from, ready_to = warband.actions['ready_bow']
+    _, release, release_from, release_to = warband.actions['release_bow']
+    actions = warband.actions
+    actions['bow_draw'] = (FULL, ready, ready_from, ready_to)
+    actions['bow_held'] = (LOOSE - FULL, ready, ready_to, ready_to)
+    actions['bow_loose'] = (DONE - LOOSE, release, release_from, release_to)
+    actions['bow_quick'] = (0.75, ready, ready_to, ready_to)
+    actions['bow_quick_loose'] = (0.45, release, release_from, release_to)
+    shots = (
+        ('shoot', ['bow_draw', 'bow_held', 'bow_loose'], draw_shot,
+         (0.0, 0.9, NOCK, FULL, 1.4, LOOSE, 1.533, DONE)),
+        ('shoot fast', ['bow_quick', 'bow_quick_loose'], quick_shot,
+         (0.0, 0.25, 0.3, 0.65, 0.7, 0.75, 0.8, 1.2)),
+    )
+    names = ('start', 'attach', 'min attack', 'max attack', 'min hit', 'release', 'follow start', 'follow stop')
+    for prefix, moves, shot, times in shots:
+        start, _ = timeline.add(moves, bow=True, shot=shot)
+        for name, at in zip(names, times):
+            timeline.key(start + at, f'bowandarrow: {prefix} {name}')
+        # The arrow shows from 'attach', once the hand is at the string.
+        timeline.key(start + times[2], 'sound: bowpull')
+        timeline.key(start + times[5], 'sound: bowshoot')
 
-        # Morrowind draws a bow with the right hand; mirrored, it comes out in the left.
-        if bow:
-            for part in ('equip', 'unequip'):
-                timeline.copy(group, group, f'{part} start', f'{part} stop', mirror=True)
+    # Morrowind draws a bow with the right hand; mirrored, it comes out in the left.
+    for part in ('equip', 'unequip'):
+        timeline.copy('bowandarrow', 'bowandarrow', f'{part} start', f'{part} stop', mirror=True)
 
 
 def katana(timeline, first_person, paces):

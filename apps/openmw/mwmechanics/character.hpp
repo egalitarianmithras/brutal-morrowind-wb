@@ -304,6 +304,8 @@ namespace MWMechanics
         int mWarbandLookDir = 0; // Warband::Direction
         bool mWarbandLookFresh = false; // No direction has been picked since the last attack.
         bool mWarbandReleased = false;
+        float mWarbandQuiet = 0.f; // Seconds without looking around or attacking.
+        bool mWarbandAnyMove = false; // The next movement picks, however small.
         std::string mWarbandSettle; // The follow-up pose owed after a katana swing, or playing.
         bool mWarbandSettling = false;
         float mBrutalFallPeakZ{ 0.f };

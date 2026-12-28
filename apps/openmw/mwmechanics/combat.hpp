@@ -63,10 +63,10 @@ namespace MWMechanics
         BrutalParry_Timed = 3, // our timed parry: deflected and the attacker recoils
     };
 
-    /// Under Warband, can this fighter's weapon block? Fists and daggers cannot.
     /// Play one of the sounds imported from Warband into sound/warband/<folder>/.
     bool playWarbandSound(const MWWorld::Ptr& source, std::string_view folder);
 
+    /// Under Warband, can this fighter's weapon block? Fists and daggers cannot.
     bool warbandCanParry(const MWWorld::Ptr& actor);
 
     bool blockMeleeAttack(const MWWorld::Ptr& attacker, const MWWorld::Ptr& blocker, const MWWorld::Ptr& weapon,

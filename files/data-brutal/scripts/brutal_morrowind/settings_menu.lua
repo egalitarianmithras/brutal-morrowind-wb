@@ -79,7 +79,7 @@ local options={setting('enabled','checkbox'),setting('allowThirdPerson','checkbo
     {key='grabBinding',renderer='inputBinding',argument={key=bindings.GRAB,type='trigger'},name='Blank',default=D.grabBinding},
     {key='sprintBinding',renderer='inputBinding',argument={key=bindings.SPRINT,type='action'},name='Blank',default=D.sprintBinding},
     {key='wipeBinding',renderer='inputBinding',argument={key=bindings.WIPE,type='trigger'},name='Blank',default=D.wipeBinding},
-    setting('warbandAttackSensitivity','warbandSlider',{min=25,max=300,step=5}),
+    setting('warbandDirectionSensitivity','warbandSlider',{min=25,max=300,step=5}),
     setting('warbandKatanaAnimations','checkbox'),
 }
 for _,key in ipairs({

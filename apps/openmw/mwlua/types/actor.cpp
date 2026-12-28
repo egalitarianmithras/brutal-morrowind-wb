@@ -228,14 +228,26 @@ namespace MWLua
                 throw std::runtime_error("Actor expected");
         };
         actor["stance"] = actor["getStance"]; // for compatibility; should be removed later
-        // nil when Warband combat is off, else the direction of the latest attack
+        // nil when Warband combat is off or a bow is out, else the chosen attack direction
         // (0 up, 1 down, 2 left, 3 right), or of a raised guard plus 10.
         actor["getWarbandDirection"] = [](const Object& o) -> sol::optional<int> {
             const MWWorld::Class& cls = o.ptr().getClass();
             if (!cls.isActor() || !MWMechanics::Warband::enabled())
                 return sol::nullopt;
             const auto& stats = cls.getCreatureStats(o.ptr());
-            return stats.mBrutalBlockRaised ? stats.mWarbandBlockDir + 10 : stats.mWarbandAttackDir;
+            if (o.ptr().getClass().hasInventoryStore(o.ptr()))
+            {
+                const auto& inventory = o.ptr().getClass().getInventoryStore(o.ptr());
+                const auto right = inventory.getSlot(MWWorld::InventoryStore::Slot_CarriedRight);
+                if (right != inventory.end() && right->getType() == ESM::Weapon::sRecordId
+                    && MWMechanics::getWeaponType(right->get<ESM::Weapon>()->mBase->mData.mType)->mWeaponClass
+                        != ESM::WeaponType::Melee)
+                    return sol::nullopt; // bows and the like have no directions
+            }
+            if (stats.mBrutalBlockRaised)
+                return stats.mWarbandBlockDir + 10;
+            // A swing being wound up keeps its direction; otherwise show the one now chosen.
+            return stats.getAttackingOrSpell() ? stats.mWarbandAttackDir : stats.mWarbandLookDir;
         };
         actor["setStance"] = [](const SelfObject& self, int stance) {
             const MWWorld::Class& cls = self.ptr().getClass();

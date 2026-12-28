@@ -1073,6 +1073,10 @@ namespace MWMechanics
         // Special case for crossbows - we should apply 1h animations a fallback only for lower body
         if (mWeaponType == ESM::Weapon::MarksmanCrossbow && blendMask != nullptr)
             *blendMask = MWRender::BlendMask_LowerBody;
+        // A Warband bow is carried in the left hand, so borrowed motions move the legs only.
+        else if (mWeaponType == ESM::Weapon::MarksmanBow && blendMask != nullptr && Warband::enabled()
+            && mAnimation->hasAnimation("idlebow"))
+            *blendMask = MWRender::BlendMask_LowerBody;
         // Dark Messiah first-person bows have no dedicated jump1h/fallback arm clips:
         // keep the bow mounted in the left hand (idlebow) instead of snapping both
         // arms into the 1h sword jump pose.
@@ -1329,6 +1333,15 @@ namespace MWMechanics
                 idleGroup = std::move(armedSneak);
                 importedCrouch = true;
             }
+        }
+
+        // Warband archers and crossbowmen keep hold of the weapon while crouched.
+        if (mIdleState == CharState_IdleSneak && Warband::enabled()
+            && (mWeaponType == ESM::Weapon::MarksmanBow || mWeaponType == ESM::Weapon::MarksmanCrossbow))
+        {
+            const std::string armed = idleGroup + std::string(shortGroup);
+            if (mAnimation->hasAnimation(armed))
+                idleGroup = armed;
         }
 
         MWRender::Animation::AnimPriority priority = getIdlePriority(mIdleState);
@@ -3260,8 +3273,7 @@ namespace MWMechanics
 
             if (mWeapon != newWeapon)
             {
-                if (mWarbandStowing.isEmpty() && startWarbandStow(mWeapon, newWeapon, weaptype))
-                    weaptype = mWeaponType;
+                drawWarbandSwap(weaptype);
                 mWeapon = newWeapon;
                 weaponChanged = true;
                 resetBrutalFastContinuation();
@@ -3315,10 +3327,6 @@ namespace MWMechanics
             ? MWRender::BlendMask_LeftArm | MWRender::BlendMask_RightArm : MWRender::BlendMask_All;
 
         bool forcestateupdate = false;
-
-        // Nothing else changes while the old weapon is on its way to the back.
-        if (updateWarbandStow())
-            weaptype = mWeaponType;
 
         // We should not play equipping animation and sound during weapon->weapon transition
         const bool isStillWeapon = isRealWeapon(mWeaponType) && isRealWeapon(weaptype);
@@ -4230,6 +4238,14 @@ namespace MWMechanics
         float strafingDmPoseYaw = 0.f;
 
         updateMagicEffects();
+        if (mPtr == getPlayer() && Warband::enabled()
+            && (mAnimation->isPlaying("brutal_kick") || mAnimation->isPlaying("brutal_kick1h")
+                || mAnimation->isPlaying("brutal_kick1h_low"))
+            && world->isOnGround(mPtr))
+        {
+            auto& position = cls.getMovementSettings(mPtr).mPosition;
+            position[0] = position[1] = 0.f;
+        }
         if (mPtr == getPlayer() && Warband::enabled())
         {
             const auto& look = cls.getMovementSettings(mPtr).mRotation;
@@ -4255,6 +4271,7 @@ namespace MWMechanics
             else if (!mWarbandLookFresh)
                 mWarbandLookDir = Warband::directionFromLook(
                     mWarbandLookYaw, mWarbandLookPitch, static_cast<Warband::Direction>(mWarbandLookDir));
+            cls.getCreatureStats(mPtr).mWarbandLookDir = mWarbandLookDir;
         }
         // Paralysis can skip weapon updates, and teleport's flag is cleared
         // below. Release a captured victim before either can hide cancellation.
@@ -8671,73 +8688,18 @@ namespace MWMechanics
         return oneHanded ? "kt" : "dk";
     }
 
-    // Morrowind swaps one drawn weapon for another at once. Under Warband, if either is
-    // carried on the back, the old one is put away and the new one drawn.
-    bool CharacterController::startWarbandStow(const MWWorld::Ptr& old, const MWWorld::Ptr& next, int nextType)
+    // Swapping one drawn weapon for one of another kind draws the new one straight away.
+    void CharacterController::drawWarbandSwap(int nextType)
     {
-        const auto onBack = [](const MWWorld::Ptr& item) {
-            if (item.isEmpty() || item.getType() != ESM::Weapon::sRecordId)
-                return false;
-            const auto* type = getWeaponType(item.get<ESM::Weapon>()->mBase->mData.mType);
-            return type->mWeaponClass == ESM::WeaponType::Melee && (type->mFlags & ESM::WeaponType::TwoHanded);
-        };
         const auto drawable = [](int type) { return type == ESM::Weapon::HandToHand || isRealWeapon(type); };
-        if (!Warband::enabled() || !mAnimation || !mPtr.getClass().isNpc() || !drawable(mWeaponType)
-            || !drawable(nextType) || mUpperBodyState > UpperBodyState::WeaponEquipped
-            || (!onBack(old) && !onBack(next)))
-            return false;
+        if (!Warband::enabled() || !mAnimation || !mPtr.getClass().isNpc() || nextType == mWeaponType
+            || !drawable(mWeaponType) || !drawable(nextType) || mUpperBodyState > UpperBodyState::WeaponEquipped)
+            return;
         mAnimation->disable(mCurrentWeapon);
-        if (onBack(old) && old.getCellRef().getCount() > 0
-            && mAnimation->getTextKeyTime(mCurrentWeapon + ": unequip detach") >= 0.f)
-        {
-            if (auto* animation = dynamic_cast<MWRender::NpcAnimation*>(mAnimation))
-            {
-                mWarbandStowing = old;
-                animation->setShownWeapon(old);
-                animation->showWeapons(true); // the model in hand is already the new one
-                mUpperBodyState = UpperBodyState::Unequipping;
-                mReadyToHit = false;
-                playBlendedAnimation(mCurrentWeapon, Priority_Weapon, MWRender::BlendMask_All, false, 1.f,
-                    "unequip start", "unequip stop", 0.f, 0);
-                return true;
-            }
-        }
-        // Nothing to put away over the back: go straight to drawing the new weapon.
         mAnimation->showWeapons(false);
         mWeaponType = ESM::Weapon::None;
         mCurrentWeapon.clear();
         mUpperBodyState = UpperBodyState::None;
-        return false;
-    }
-
-    // True while the old weapon is still being put away.
-    bool CharacterController::updateWarbandStow()
-    {
-        if (mWarbandStowing.isEmpty())
-            return false;
-        auto* animation = dynamic_cast<MWRender::NpcAnimation*>(mAnimation);
-        float complete = 1.f;
-        const bool playing = animation && mAnimation->getInfo(mCurrentWeapon, &complete) && complete < 1.f;
-        const bool stowed = !playing
-            || mAnimation->getCurrentTime(mCurrentWeapon)
-                >= mAnimation->getTextKeyTime(mCurrentWeapon + ": unequip detach");
-        if (animation && stowed && animation->hasShownWeapon())
-        {
-            animation->setShownWeapon(MWWorld::Ptr());
-            animation->showWeapons(false);
-        }
-        if (playing && mPtr.getClass().getCreatureStats(mPtr).getDrawState() == DrawState::Weapon)
-            return true;
-        if (animation && animation->hasShownWeapon())
-            animation->setShownWeapon(MWWorld::Ptr());
-        if (mAnimation)
-            mAnimation->disable(mCurrentWeapon);
-        // Empty-handed now, so the ordinary draw of the new weapon follows.
-        mWarbandStowing = MWWorld::Ptr();
-        mWeaponType = ESM::Weapon::None;
-        mCurrentWeapon.clear();
-        mUpperBodyState = UpperBodyState::None;
-        return false;
     }
 
     // After a katana swing a fighter who stands still keeps the blade out for a while.
@@ -8752,12 +8714,13 @@ namespace MWMechanics
             && !stats.getHitRecovery() && stats.getDrawState() == DrawState::Weapon;
         const bool swinging = mUpperBodyState == UpperBodyState::AttackRelease
             || mUpperBodyState == UpperBodyState::AttackEnd;
-        if (!mWarbandSettle.empty() && mAnimation->isPlaying(mWarbandSettle))
+        if (mWarbandSettling)
         {
-            if (still && mUpperBodyState == UpperBodyState::WeaponEquipped)
+            if (mAnimation->isPlaying(mWarbandSettle) && still && mUpperBodyState == UpperBodyState::WeaponEquipped)
                 return;
             mAnimation->disable(mWarbandSettle);
             mWarbandSettle.clear();
+            mWarbandSettling = false;
         }
         if (swinging)
         {
@@ -8772,6 +8735,7 @@ namespace MWMechanics
         {
             playBlendedAnimation(
                 mWarbandSettle, Priority_Weapon, MWRender::BlendMask_All, true, 1.f, "start", "stop", 0.f, 0);
+            mWarbandSettling = true;
             return;
         }
         mWarbandSettle.clear();

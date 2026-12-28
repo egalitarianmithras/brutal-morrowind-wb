@@ -43,7 +43,8 @@ namespace MWMechanics::Warband
 
     // Recent look movement (radians) needed to choose a direction, and how far the other axis
     // must lead before a swing turns from vertical to horizontal or back.
-    constexpr float lookThreshold = 0.025f;
+    // 100% sensitivity is this; the owner settled on it in play.
+    constexpr float lookThreshold = 0.025f / 0.75f;
     constexpr float axisLead = 1.35f;
 
     // yaw > 0 is looking right, pitch > 0 is looking down. A still or barely

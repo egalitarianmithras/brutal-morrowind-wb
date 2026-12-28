@@ -77,8 +77,8 @@ fastAttacksEnabled: Fast attack chains
 fastAttacksEnabledDescription: "Chain attacks with short clicks. Requires Dark Messiah arm animations."
 swapSideAttacks: Swap left/right sidestep attacks
 swapSideAttacksDescription: "Swap left and right sidestep slash directions (Dark Messiah style: left sidestep swings left-to-right, right sidestep swings right-to-left). Applies to 1H weapons, sword and shield, 2H weapons, and spear strafe sweeps."
-warbandAttackSensitivity: Attack direction sensitivity
-warbandAttackSensitivityDescription: "Higher values pick an attack or block direction from smaller mouse movements. Default 100%."
+warbandDirectionSensitivity: Attack direction sensitivity
+warbandDirectionSensitivityDescription: "Higher values pick an attack or block direction from smaller mouse movements. Default 100%."
 warbandKatanaAnimations: Gekokujo katana animations
 warbandKatanaAnimationsDescription: "Katanas and dai-katanas use the Gekokujo Daimyo Edition animations, if you imported them."
 wallBounceEnabled: Weapon recoil from walls

@@ -16,7 +16,7 @@ local native={
     npcStagger='npcStagger',woundedNpcs='woundedNpcs',npcFlee='npcFlee',npcWeaponPickup='npcWeaponPickup',hitRecovery='hitRecovery',
     staminaEnabled='stamina',staminaRegen='staminaRegen',staminaCombat='staminaCombat',
     staminaSprint='staminaSprint',staminaVanillaMovement='staminaVanillaMovement',
-    wallBounceEnabled='wallBounce',clinchEnabled='clinch',dismemberment='dismemberment',
+    wallBounceEnabled='wallBounce',warbandKatanaAnimations='warbandKatana',clinchEnabled='clinch',dismemberment='dismemberment',
     slideEnabled='slide',combatSounds='combatSounds',heroVoice='heroVoice',deathVoiceInterrupt='deathVoiceInterrupt',fastAttacksEnabled='fastAttacks',
     swapSideAttacks='swapSideAttacks',
     bloodEffects='bloodEffects',sparkEffects='sparkEffects',kickAlwaysRagdoll='kickAlwaysRagdoll',
@@ -38,6 +38,7 @@ local function apply()
         types.Actor.setBrutalRagdollWeaponDrop(self,S.mode('ragdollWeaponDrop')/100)
     end
     types.Actor.setBrutalGroundFinisherHealth(self,S.mode('groundFinisherHealth'))
+    types.Actor.setWarbandAttackSensitivity(self,S.mode('warbandAttackSensitivity'))
     if types.Actor.setBrutalStaminaJump then
         local jumpModes={off=0,darkMessiah=1,vanilla=2}
         types.Actor.setBrutalStaminaJump(self,jumpModes[S.mode('staminaJump')] or 1)

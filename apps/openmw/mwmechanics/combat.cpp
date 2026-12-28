@@ -15,6 +15,9 @@
 #include <components/debug/debuglog.hpp>
 #include <components/misc/constants.hpp>
 #include <components/misc/rng.hpp>
+#include <components/resource/resourcesystem.hpp>
+#include <components/vfs/manager.hpp>
+#include <components/vfs/recursivedirectoryiterator.hpp>
 #include <components/misc/strings/lower.hpp>
 #include <components/settings/values.hpp>
 
@@ -1116,6 +1119,22 @@ namespace MWMechanics
             return contact && std::isfinite(contact->gap) && contact->gap <= sNpcGuardContactMargin;
         }
 
+        // Warband's own weapon-on-weapon clash, if the player has imported it.
+        bool playWarbandClash(const MWWorld::Ptr& blocker)
+        {
+            if (!Warband::enabled())
+                return false;
+            const VFS::Manager* vfs = MWBase::Environment::get().getResourceSystem()->getVFS();
+            std::vector<VFS::Path::Normalized> files;
+            for (const auto& file : vfs->getRecursiveDirectoryIterator(std::string_view("sound/warband/clash/")))
+                files.emplace_back(file);
+            if (files.empty())
+                return false;
+            auto& prng = MWBase::Environment::get().getWorld()->getPrng();
+            const auto& file = files[Misc::Rng::rollDice(static_cast<int>(files.size()), prng)];
+            return MWBase::Environment::get().getSoundManager()->playSound3D(blocker, file, 1.f, 1.f) != nullptr;
+        }
+
         bool parryMeleeAttack(const MWWorld::Ptr& attacker, const MWWorld::Ptr& blocker, float damage)
         {
             MWMechanics::CreatureStats& stats = blocker.getClass().getCreatureStats(blocker);
@@ -1140,7 +1159,8 @@ namespace MWMechanics
             const auto sounds = MWBase::Environment::get().getSoundManager();
             // Every deflection has a contact impact. The versus grind belongs to
             // a clinch that actually starts, rather than the wider timed-parry window.
-            if (!sounds->playSound3D(blocker, ESM::RefId::stringRefId("Brutal Sword Contact"), 1.f, 1.f))
+            if (!playWarbandClash(blocker)
+                && !sounds->playSound3D(blocker, ESM::RefId::stringRefId("Brutal Sword Contact"), 1.f, 1.f))
                 sounds->playSound3D(blocker, ESM::RefId::stringRefId("Heavy Armor Hit"), 1.f, 1.f);
             // Warband has its own parried reaction instead of the stagger.
             if (timed && !Warband::enabled() && attacker.getClass().isNpc()
@@ -1509,7 +1529,7 @@ namespace MWMechanics
                 return false;
             MWWorld::Ptr parrying = *right;
             reduceWeaponCondition(damage, true, parrying, blocker);
-            if (Settings::game().mBrutalCombatSounds)
+            if (!playWarbandClash(blocker) && Settings::game().mBrutalCombatSounds)
                 MWBase::Environment::get().getSoundManager()->playSound3D(blocker,
                     ESM::RefId::stringRefId("Brutal Sword Contact"), 1.f, 1.f);
             spendBrutalBlockStamina(attacker, blocker, false);

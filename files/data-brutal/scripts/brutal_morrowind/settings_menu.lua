@@ -32,6 +32,38 @@ I.Settings.registerRenderer('brutalCompact',function(value,set,argument)
         {template=I.MWUI.templates.textParagraph,external={stretch=1},props={text=labels(argument.key..'Description'),size=util.vector2(0,0),relativeSize=util.vector2(1,0)}},
     }}
 end)
+-- A slider: click or drag on the bar, or step with the buttons.
+renderers.warbandSlider=function(value,set,opts)
+    local low,high,step,width=opts.min,opts.max,opts.step,160
+    local function choose(v)
+        v=math.max(low,math.min(high,math.floor(v/step+0.5)*step))
+        if v~=value then set(v) end
+    end
+    local function pointed(e)
+        if e.button==1 then choose(low+(high-low)*e.offset.x/width) end
+    end
+    local function bar(size,color)
+        return {type=ui.TYPE.Image,props={resource=ui.texture{path='white'},size=size,color=color}}
+    end
+    local function button(text,delta)
+        return {template=I.MWUI.templates.textNormal,props={text=text},
+            events={mouseClick=async:callback(function() choose(value+delta) end)}}
+    end
+    local gap={template=I.MWUI.templates.interval}
+    return {type=ui.TYPE.Flex,props={horizontal=true,arrange=ui.ALIGNMENT.Center},content=ui.content{
+        button(' < ',-step),
+        {type=ui.TYPE.Widget,props={size=util.vector2(width,14)},content=ui.content{
+            bar(util.vector2(width,14),util.color.rgb(0.15,0.13,0.1)),
+            bar(util.vector2(width*(value-low)/(high-low),14),util.color.rgb(0.79,0.65,0.38)),
+            -- On top, so the pointer offset is measured along the whole bar.
+            {type=ui.TYPE.Widget,props={size=util.vector2(width,14)},
+                events={mousePress=async:callback(pointed),mouseMove=async:callback(pointed)}},
+        }},
+        button(' > ',step),
+        gap,
+        {template=I.MWUI.templates.textNormal,props={text=tostring(value)..'%'}},
+    }}
+end
 -- Without the imported Dark Messiah data the page says which components are off.
 I.Settings.registerPage{key='BrutalMorrowind',l10n=L,name='PageName',
     description=S.darkMessiahData and 'PageDescription' or 'PageDescriptionNoDarkMessiah'}
@@ -47,6 +79,8 @@ local options={setting('enabled','checkbox'),setting('allowThirdPerson','checkbo
     {key='grabBinding',renderer='inputBinding',argument={key=bindings.GRAB,type='trigger'},name='Blank',default=D.grabBinding},
     {key='sprintBinding',renderer='inputBinding',argument={key=bindings.SPRINT,type='action'},name='Blank',default=D.sprintBinding},
     {key='wipeBinding',renderer='inputBinding',argument={key=bindings.WIPE,type='trigger'},name='Blank',default=D.wipeBinding},
+    setting('warbandAttackSensitivity','warbandSlider',{min=25,max=300,step=5}),
+    setting('warbandKatanaAnimations','checkbox'),
 }
 for _,key in ipairs({
     'firstPersonBody','firstPersonIdleHands','firstPersonAnimations','cameraMotionMovement','dualWieldEnabled','npcAnimations','guaranteedHits','meleeGeometry',

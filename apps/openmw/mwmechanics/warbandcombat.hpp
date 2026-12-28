@@ -50,7 +50,8 @@ namespace MWMechanics::Warband
     // moving view keeps the previous direction.
     inline Direction directionFromLook(float yaw, float pitch, Direction previous)
     {
-        if (std::hypot(yaw, pitch) < lookThreshold)
+        const float sensitivity = Settings::game().mWarbandAttackSensitivity / 100.f;
+        if (std::hypot(yaw, pitch) * sensitivity < lookThreshold)
             return previous;
         const bool wasVertical = previous == Up || previous == Down;
         const bool horizontal = wasVertical ? std::abs(yaw) > std::abs(pitch) * axisLead

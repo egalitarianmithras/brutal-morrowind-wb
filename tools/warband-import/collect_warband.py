@@ -31,6 +31,15 @@ def collect(game, output):
     for folder in (game / 'CommonRes', native / 'Resource'):
         if folder.is_dir():
             files += sorted(p for p in folder.iterdir() if p.suffix.lower() == '.brf' and has_animation(p))
+    # Optional: katana animations from the Gekokujo module.
+    for name in ('Gekokujo - Daimyo Edition 3.1', 'Gekokujo - Daimyo Edition'):
+        module = game / 'Modules' / name
+        if (module / 'actions.txt').is_file():
+            files.append(module / 'actions.txt')
+            if (module / 'Resource').is_dir():
+                files += sorted(p for p in (module / 'Resource').iterdir()
+                                if p.suffix.lower() == '.brf' and has_animation(p))
+            break
     with zipfile.ZipFile(output, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
         for path in files:
             archive.write(path, path.relative_to(game).as_posix())

@@ -1008,8 +1008,13 @@ namespace MWMechanics
 
     std::string_view CharacterController::getWeaponAnimation(int weaponType) const
     {
-        if (warbandPolearmShield(weaponType) && mAnimation->hasAnimation("weaponpolearmshield"))
+        const std::string_view set = warbandAnimationSet(weaponType);
+        if (set == "ps" && mAnimation->hasAnimation("weaponpolearmshield"))
             return "weaponpolearmshield";
+        if (set == "kt" && mAnimation->hasAnimation("weaponkatana"))
+            return "weaponkatana";
+        if (set == "dk" && mAnimation->hasAnimation("weapondaikatana"))
+            return "weapondaikatana";
         weaponType = brutalAnimationWeaponType(weaponType);
         std::string_view weaponGroup = getWeaponType(weaponType)->mLongGroup;
         if (isRealWeapon(weaponType) && !mAnimation->hasAnimation(weaponGroup))
@@ -1035,8 +1040,9 @@ namespace MWMechanics
     {
         if (weaponType == ESM::Weapon::HandToHand && !mPtr.getClass().isBipedal(mPtr))
             return {};
-        if (warbandPolearmShield(weaponType) && mAnimation->hasAnimation("idleps"))
-            return "ps";
+        const std::string_view set = warbandAnimationSet(weaponType);
+        if (!set.empty() && mAnimation->hasAnimation("idle" + std::string(set)))
+            return set;
         return getWeaponType(brutalAnimationWeaponType(weaponType))->mShortGroup;
     }
 
@@ -1051,8 +1057,8 @@ namespace MWMechanics
             return baseGroupName;
         }
 
-        static const std::string_view oneHandFallback = getWeaponShortGroup(ESM::Weapon::LongBladeOneHand);
-        static const std::string_view twoHandFallback = getWeaponShortGroup(ESM::Weapon::LongBladeTwoHand);
+        static const std::string_view oneHandFallback = getWeaponType(ESM::Weapon::LongBladeOneHand)->mShortGroup;
+        static const std::string_view twoHandFallback = getWeaponType(ESM::Weapon::LongBladeTwoHand)->mShortGroup;
 
         std::string groupName = baseGroupName;
         const ESM::WeaponType* weapInfo = getWeaponType(mWeaponType);
@@ -3777,7 +3783,8 @@ namespace MWMechanics
                                 || (Warband::enabled()
                                     && (mCurrentWeapon == "weapontwohand" || mCurrentWeapon == "weapontwowide"
                                         || mCurrentWeapon == "handtohand"
-                                        || mCurrentWeapon == "weaponpolearmshield")))
+                                        || mCurrentWeapon == "weaponpolearmshield"
+                                        || mCurrentWeapon == "weaponkatana" || mCurrentWeapon == "weapondaikatana")))
                             && !stats.mBrutalSlideAttack && mAttackType == "slash"
                             && (warbandNpc
                                     ? Misc::Rng::rollProbability(MWBase::Environment::get().getWorld()->getPrng()) < .5f
@@ -8568,8 +8575,11 @@ namespace MWMechanics
     void CharacterController::updateWarbandRecoil()
     {
         auto& stats = mPtr.getClass().getCreatureStats(mPtr);
-        // A spear or staff changes animations when a shield is taken up or put away.
-        if (mUpperBodyState == UpperBodyState::WeaponEquipped && Warband::polearm(mWeaponType) && mAnimation)
+        // A spear or staff changes animations when a shield is taken up or put away, and a
+        // katana when it is swapped for another blade of the same kind.
+        if (mUpperBodyState == UpperBodyState::WeaponEquipped && mAnimation
+            && getWeaponType(mWeaponType)->mWeaponClass == ESM::WeaponType::Melee
+            && isRealWeapon(mWeaponType))
         {
             const std::string_view group = getWeaponAnimation(mWeaponType);
             if (mCurrentWeapon != group)
@@ -8589,12 +8599,13 @@ namespace MWMechanics
         if (!mAnimation || weapon->mWeaponClass != ESM::WeaponType::Melee || stats.isDead() || stats.getKnockedDown())
             return;
         const bool twoHanded = weapon->mFlags & ESM::WeaponType::TwoHanded;
-        const std::string group = std::string(result == 1 ? "warbandblocked" : "warbandparried")
-            + getAttackAnimationType()
-            + (warbandPolearmShield(mWeaponType)     ? "ps"
-                    : mWeaponType == ESM::Weapon::HandToHand ? "hh"
-                    : twoHanded                        ? (weapon->mShortGroup == "2w" ? "2w" : "2c")
-                                                       : "");
+        std::string group = std::string(result == 1 ? "warbandblocked" : "warbandparried")
+            + getAttackAnimationType();
+        const std::string usual = mWeaponType == ESM::Weapon::HandToHand ? "hh"
+            : twoHanded ? (weapon->mShortGroup == "2w" ? "2w" : "2c")
+                        : "";
+        const std::string_view set = warbandAnimationSet(mWeaponType);
+        group += !set.empty() && mAnimation->hasAnimation(group + std::string(set)) ? std::string(set) : usual;
         if (!mAnimation->hasAnimation(group))
             return;
         // The swing ends where it was stopped. An NPC's attack input is dropped with it, while
@@ -8607,6 +8618,29 @@ namespace MWMechanics
         playBlendedAnimation(
             group, Priority_Block, MWRender::BlendMask_UpperBody, true, 1.f, "start", "stop", 0.f, 0);
         mWarbandRecoilGroup = group;
+    }
+
+    // Which extra animation set the fighter's equipment asks for: "ps" for a polearm with a
+    // shield, "kt" and "dk" for katanas and dai-katanas. Empty for the ordinary sets.
+    std::string_view CharacterController::warbandAnimationSet(int weaponType) const
+    {
+        if (warbandPolearmShield(weaponType))
+            return "ps";
+        const bool oneHanded = weaponType == ESM::Weapon::LongBladeOneHand;
+        if (!Warband::enabled() || !Settings::game().mWarbandKatana
+            || (!oneHanded && weaponType != ESM::Weapon::LongBladeTwoHand) || !mPtr.getClass().hasInventoryStore(mPtr))
+            return {};
+        const auto& inventory = mPtr.getClass().getInventoryStore(mPtr);
+        const auto right = inventory.getSlot(MWWorld::InventoryStore::Slot_CarriedRight);
+        if (right == inventory.end() || right->getType() != ESM::Weapon::sRecordId)
+            return {};
+        // Morrowind has no katana class, so go by the names of the record and its model.
+        const ESM::Weapon* record = right->get<ESM::Weapon>()->mBase;
+        const std::string name = Misc::StringUtils::lowerCase(
+            record->mId.getRefIdString() + " " + record->mModel + " " + record->mName);
+        if (name.find("katana") == std::string::npos)
+            return {};
+        return oneHanded ? "kt" : "dk";
     }
 
     bool CharacterController::warbandPolearmShield(int weaponType) const
@@ -8657,8 +8691,15 @@ namespace MWMechanics
         const auto* weapon = getWeaponType(mWeaponType);
         const bool twoHanded = weapon->mWeaponClass == ESM::WeaponType::Melee
             && (weapon->mFlags & ESM::WeaponType::TwoHanded);
-        return Warband::guardGroup(mPtr.getClass().getCreatureStats(mPtr).mWarbandBlockDir, shield,
-            twoHanded ? (weapon->mShortGroup == "2w" ? "2w" : "2c") : "");
+        const int block = mPtr.getClass().getCreatureStats(mPtr).mWarbandBlockDir;
+        const std::string_view set = warbandAnimationSet(mWeaponType);
+        if (!shield && mAnimation && (set == "kt" || set == "dk"))
+        {
+            const std::string own = Warband::guardGroup(block, false, set);
+            if (mAnimation->hasAnimation(own))
+                return own;
+        }
+        return Warband::guardGroup(block, shield, twoHanded ? (weapon->mShortGroup == "2w" ? "2w" : "2c") : "");
     }
 
     bool CharacterController::isKnockedDown() const

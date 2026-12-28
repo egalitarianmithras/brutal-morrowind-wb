@@ -551,7 +551,7 @@ namespace MWLua
                 {"deathVoiceInterrupt", g.mBrutalDeathVoiceInterrupt}, {"bloodEffects", g.mBrutalBloodEffects},
                 {"sparkEffects", g.mBrutalSparkEffects}, {"kickAlwaysRagdoll", g.mBrutalKickAlwaysRagdoll},
                 {"swapSideAttacks", g.mBrutalSwapSideAttacks},
-                {"objectGrab", g.mBrutalObjectGrab}
+                {"objectGrab", g.mBrutalObjectGrab}, {"warbandKatana", g.mWarbandKatana}
             };
         };
         actor["setBrutalRagdollWeaponDrop"] = [context](const SelfObject& self, float chance) {
@@ -566,6 +566,12 @@ namespace MWLua
                 throw std::runtime_error("Brutal options require player SELF");
             context.mLuaManager->addAction(
                 [percentage] { Settings::game().mBrutalGroundFinisherHealth.set(percentage); });
+        };
+        actor["setWarbandAttackSensitivity"] = [context](const SelfObject& self, int percentage) {
+            if (self.ptr() != MWMechanics::getPlayer())
+                throw std::runtime_error("Brutal options require player SELF");
+            context.mLuaManager->addAction(
+                [percentage] { Settings::game().mWarbandAttackSensitivity.set(percentage); });
         };
         actor["setBrutalStaminaJump"] = [context](const SelfObject& self, int mode) {
             if (self.ptr() != MWMechanics::getPlayer())
@@ -670,6 +676,7 @@ namespace MWLua
                 g.mPlayerFatigueRegenFraction.set(
                     staminaOn && on("staminaRegen") ? MWMechanics::BrutalStamina::PlayerRegenFraction : 0.f);
                 g.mBrutalWallBounce.set(on("wallBounce"));
+                g.mWarbandKatana.set(on("warbandKatana"));
                 g.mBrutalControlsEnabled.set(on("controlsEnabled"));
                 g.mBrutalSlide.set(on("slide"));
                 g.mBrutalClinch.set(on("clinch"));

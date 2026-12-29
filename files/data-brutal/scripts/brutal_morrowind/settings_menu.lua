@@ -83,6 +83,7 @@ local options={setting('enabled','checkbox'),setting('allowThirdPerson','checkbo
     setting('warbandDirectionSensitivity','warbandSlider',{min=25,max=300,step=5}),
     setting('warbandDirectionDelay','warbandSlider',{min=0,max=30,step=1,tenths=true}),
     setting('warbandKatanaAnimations','checkbox'),
+    setting('warbandMovement','checkbox'),
 }
 for _,key in ipairs({
     'firstPersonBody','firstPersonIdleHands','firstPersonAnimations','cameraMotionMovement','dualWieldEnabled','npcAnimations','guaranteedHits','meleeGeometry',

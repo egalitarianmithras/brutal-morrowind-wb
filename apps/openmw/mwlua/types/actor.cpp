@@ -563,7 +563,8 @@ namespace MWLua
                 {"deathVoiceInterrupt", g.mBrutalDeathVoiceInterrupt}, {"bloodEffects", g.mBrutalBloodEffects},
                 {"sparkEffects", g.mBrutalSparkEffects}, {"kickAlwaysRagdoll", g.mBrutalKickAlwaysRagdoll},
                 {"swapSideAttacks", g.mBrutalSwapSideAttacks},
-                {"objectGrab", g.mBrutalObjectGrab}, {"warbandKatana", g.mWarbandKatana}
+                {"objectGrab", g.mBrutalObjectGrab}, {"warbandKatana", g.mWarbandKatana},
+                {"warbandMovement", g.mWarbandMovement}
             };
         };
         actor["setBrutalRagdollWeaponDrop"] = [context](const SelfObject& self, float chance) {
@@ -695,6 +696,7 @@ namespace MWLua
                     staminaOn && on("staminaRegen") ? MWMechanics::BrutalStamina::PlayerRegenFraction : 0.f);
                 g.mBrutalWallBounce.set(on("wallBounce"));
                 g.mWarbandKatana.set(on("warbandKatana"));
+                g.mWarbandMovement.set(on("warbandMovement"));
                 g.mBrutalControlsEnabled.set(on("controlsEnabled"));
                 g.mBrutalSlide.set(on("slide"));
                 g.mBrutalClinch.set(on("clinch"));
@@ -971,6 +973,16 @@ namespace MWLua
                 if (!ptr.isEmpty())
                     MWBase::Environment::get().getMechanicsManager()->cancelSwordClinch(ptr, "requested");
             }, "CancelSwordClinch");
+        };
+
+        actor["throwWarbandSpear"] = [context](const SelfObject& self) {
+            if (self.ptr() != MWMechanics::getPlayer())
+                throw std::runtime_error("throwWarbandSpear requires player SELF");
+            context.mLuaManager->addAction([object = Object(self)] {
+                const auto ptr = object.ptrOrEmpty();
+                if (!ptr.isEmpty())
+                    ptr.getClass().getCreatureStats(ptr).mWarbandThrowRequested = true;
+            }, "WarbandSpearThrow");
         };
 
         actor["setShieldBlock"] = [context](const SelfObject& self, bool held) {

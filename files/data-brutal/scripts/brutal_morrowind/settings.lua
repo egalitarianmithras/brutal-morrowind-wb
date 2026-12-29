@@ -48,6 +48,7 @@ local DEFAULTS={
     dynamicProps=true,
     objectGrabEnabled=true,
     movementEnabled=true,
+    warbandMovement=true,
     staminaEnabled=true,
     staminaRegen=true,
     staminaCombat=true,
@@ -238,6 +239,15 @@ local function refresh()
         mode.firstPersonAnimations='morrowind'
         mode.npcAnimations='morrowind'
         for _,key in ipairs(DARK_MESSIAH_KEYS) do mode[key]=false end
+    end
+    -- Warband Movement uses Morrowind's stamina and speed rules with its own values, so
+    -- Brutal Morrowind's speeds and stamina give way to it.
+    if values.warbandMovement then
+        for _,key in ipairs({'movementEnabled','staminaEnabled','staminaRegen','staminaCombat','staminaSprint'}) do
+            mode[key]=false
+        end
+        mode.staminaVanillaMovement=true
+        mode.staminaJump='vanilla'
     end
     local effective={}
     for key,value in pairs(mode) do

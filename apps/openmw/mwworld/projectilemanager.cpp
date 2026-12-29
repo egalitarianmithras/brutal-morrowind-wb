@@ -79,6 +79,20 @@
 
 namespace
 {
+    bool isSpear(const MWWorld::ConstPtr& item)
+    {
+        return !item.isEmpty() && item.getType() == ESM::Weapon::sRecordId
+            && item.get<ESM::Weapon>()->mBase->mData.mType == ESM::Weapon::SpearTwoWide;
+    }
+
+    void keepWear(const MWWorld::Ptr& item, int charge, float enchantmentCharge)
+    {
+        if (item.isEmpty() || !isSpear(item))
+            return;
+        item.getCellRef().setCharge(charge);
+        item.getCellRef().setEnchantmentCharge(enchantmentCharge);
+    }
+
     ESM::EffectList getMagicBoltData(std::vector<ESM::RefId>& projectileIDs, std::set<ESM::RefId>& sounds, float& speed,
         std::string& texture, std::string& sourceName, const ESM::RefId& id)
     {
@@ -468,6 +482,11 @@ namespace MWWorld
         state.mVelocity = orient * osg::Vec3f(0, 1, 0) * speed;
         state.mLastPosition = pos;
         state.mIdArrow = projectile.getCellRef().getRefId();
+        if (isSpear(projectile))
+        {
+            state.mCharge = projectile.getCellRef().getCharge();
+            state.mEnchantmentCharge = projectile.getCellRef().getEnchantmentCharge();
+        }
         state.mCasterHandle = actor;
         state.mAttackStrength = attackStrength;
         state.mAirLaunchSpeed = airLaunchSpeed > 0.f ? airLaunchSpeed : speed;
@@ -946,8 +965,19 @@ namespace MWWorld
         }
 
         const VFS::Path::Normalized model = projectile.getClass().getCorrectedModel(projectile);
-        // An enchanted missile spends its enchantment and itself on whatever it strikes.
-        const bool enchanted = !projectile.getClass().getEnchantment(projectile).empty();
+        // An enchanted missile spends its enchantment and itself on whatever it strikes; a thrown
+        // spear is a weapon still, and can be picked up again.
+        const bool spear = isSpear(projectile);
+        const bool enchanted = !spear && !projectile.getClass().getEnchantment(projectile).empty();
+        const int charge = projectile.getCellRef().getCharge();
+        const float enchantmentCharge = projectile.getCellRef().getEnchantmentCharge();
+        const auto giveTo = [&](const MWWorld::Ptr& actor) {
+            auto& store = actor.getClass().getContainerStore(actor);
+            if (spear)
+                store.add(projectile, 1, false);
+            else
+                store.add(id, 1);
+        };
         // Thrown weapons (stars, darts, knives) do not snap.
         const auto* type = MWMechanics::getWeaponType(projectile.get<ESM::Weapon>()->mBase->mData.mType);
         const bool lowEnergy = kineticEnergyScale < 0.10f;
@@ -968,6 +998,7 @@ namespace MWWorld
                 return;
             }
             const MWWorld::Ptr loose = deflectMissile(projectile, where, normal, velocity, bounce, canBreak, sound);
+            keepWear(loose, charge, enchantmentCharge);
             report(loose.isEmpty() ? "broken" : "glanced", material, loose, where);
         };
 
@@ -1005,7 +1036,7 @@ namespace MWWorld
                         if (attachment == MWRender::ProjectileAttachment::Attached)
                         {
                             if (!item.empty())
-                                target.getClass().getContainerStore(target).add(item, 1);
+                                giveTo(target);
                             playMissileSound(contact->mPosition, "Brutal Arrow Flesh");
                             if (deadActorHit)
                             {
@@ -1040,6 +1071,8 @@ namespace MWWorld
                             model, hitPosition, flight, enchanted ? ESM::RefId() : id);
                         if (attachment == MWRender::ProjectileAttachment::Attached)
                         {
+                            if (spear && target != MWMechanics::getPlayer())
+                                giveTo(target);
                             playMissileSound(hitPosition, "Brutal Arrow Wood");
                             report("shield", "wood", {}, hitPosition);
                             return;
@@ -1104,6 +1137,7 @@ namespace MWWorld
             // Driven in a little way, deeper into earth.
             const float depth = material == MWWorld::SurfaceMaterial::Earth ? 7.f : 5.f;
             const MWWorld::Ptr placed = placeMissile(id, point, flight, depth);
+            keepWear(placed, charge, enchantmentCharge);
             playMissileSound(point,
                 material == MWWorld::SurfaceMaterial::Wood ? "Brutal Arrow Wood" : "Brutal Arrow Flesh");
             report("stuck", materialName, placed, point);
@@ -1427,6 +1461,7 @@ namespace MWWorld
             // Try to get a Ptr to the bow that was used. It might no longer exist.
             MWWorld::ManualRef projectileRef(*MWBase::Environment::get().getESMStore(), projectileState.mIdArrow);
             MWWorld::Ptr bow = projectileRef.getPtr();
+            keepWear(bow, projectileState.mCharge, projectileState.mEnchantmentCharge);
             if (!caster.isEmpty() && caster.getClass().hasInventoryStore(caster)
                 && projectileState.mIdArrow != projectileState.mBowId)
             {

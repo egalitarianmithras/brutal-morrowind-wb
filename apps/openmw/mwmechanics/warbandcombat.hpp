@@ -30,6 +30,25 @@ namespace MWMechanics::Warband
         return Settings::game().mBrutalEnabled && Settings::game().mWarbandCombat;
     }
 
+    // Warband Movement is its own setting: its stamina and speed values, a floor on running
+    // speed, and sprinting.
+    inline bool movement()
+    {
+        return Settings::game().mBrutalEnabled && Settings::game().mWarbandMovement;
+    }
+
+    // A game setting's value, or the one Warband Movement puts in its place.
+    inline float movementValue(float vanilla, float warband)
+    {
+        return movement() ? warband : vanilla;
+    }
+
+    // Running is never slower than at this Speed; sprinting adds the bonus on top.
+    constexpr float runSpeedFloor = 60.f;
+    constexpr float sprintSpeedBonus = 100.f;
+    // NPCs sprint to close a gap to their opponent wider than this.
+    constexpr float npcSprintDistance = 600.f;
+
     // Spears and staves, which Warband lets a fighter pair with a shield.
     inline bool polearm(int weaponType)
     {

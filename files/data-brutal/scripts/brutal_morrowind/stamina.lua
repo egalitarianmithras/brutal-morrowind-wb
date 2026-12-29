@@ -20,7 +20,8 @@ end
 
 local function update()
     if not setGait then return end
-    if not settings.get('movementEnabled') then
+    local warband = settings.get('warbandMovement')
+    if not warband and not settings.get('movementEnabled') then
         if gait~=nil then setGait(self,0) end
         gait,sprinting,shiftWasDown=nil,false,false
         return
@@ -44,7 +45,9 @@ local function update()
         sprinting = true
     end
     shiftWasDown = shift
+    -- Warband Movement leaves walking and running to Morrowind's own controls.
     local wanted = sprinting and SPRINT or ((alt or overloaded) and WALK or RUN)
+    if warband and not sprinting then wanted = 0 end
     if wanted ~= gait then
         gait = wanted
         setGait(self, gait)

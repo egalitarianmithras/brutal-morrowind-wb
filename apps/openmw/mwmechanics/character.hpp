@@ -159,6 +159,12 @@ namespace MWMechanics
         std::string mCurrentMovement;
         float mMovementAnimSpeed{ 0.f };
         bool mAdjustMovementAnimSpeed{ false };
+        MWWorld::Ptr mWarbandThrowWeapon; // the spear being thrown, while the throw plays
+        bool mWarbandThrowReleased{ false };
+        bool updateWarbandThrow();
+        void releaseWarbandSpear();
+        void finishWarbandThrow();
+
         bool mBrutalSprinting{ false }; // kinetic player sprints forward this frame
         bool mBrutalSprintRequested{ false }; // sprint request at the last movement animation refresh
         bool mBrutalWounded{ false }; // the NPC plays Dark Messiah's wounded clips

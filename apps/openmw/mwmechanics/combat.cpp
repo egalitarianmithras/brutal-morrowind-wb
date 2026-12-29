@@ -2104,7 +2104,23 @@ namespace MWMechanics
         if (!weapon.isEmpty())
             weaponSkill = weapon.getClass().getEquipmentSkill(weapon);
 
+        // Spears are only ever projectiles when thrown: a thrust, practising Marksman.
+        const bool thrownSpear = !projectile.isEmpty() && projectile.getType() == ESM::Weapon::sRecordId
+            && projectile.get<ESM::Weapon>()->mBase->mData.mType == ESM::Weapon::SpearTwoWide;
+        if (thrownSpear)
+            weaponSkill = ESM::Skill::Marksman;
+
         float damage = 0.f;
+        const auto wear = [&](bool hit) {
+            if (!thrownSpear)
+                return reduceWeaponCondition(damage, hit, weapon, attacker);
+            // A thrown spear is worn by its hit but never broken: it can be picked up again.
+            if (!hit || (attacker == getPlayer() && world->getGodModeState()))
+                return;
+            const float mult = gmst.find("fWeaponDamageMult")->mValue.getFloat();
+            const int health = weapon.getClass().getItemHealth(weapon);
+            weapon.getCellRef().setCharge(std::max(1, health - static_cast<int>(std::max(1.f, mult * damage))));
+        };
         if (validVictim)
         {
             if (attacker == getPlayer())
@@ -2116,17 +2132,21 @@ namespace MWMechanics
             {
                 MWBase::Environment::get().getLuaManager()->onHit(attacker, victim, weapon, projectile, 0,
                     attackStrength, damage, false, hitPosition, false, MWMechanics::DamageSourceType::Ranged);
-                MWMechanics::reduceWeaponCondition(damage, false, weapon, attacker);
+                wear(false);
                 return ProjectileOutcome::Missed;
             }
 
             const bool playerBow = physicalProjectiles() && attacker == getPlayer()
                 && projectile.get<ESM::Weapon>()->mBase->mData.mType == ESM::Weapon::Arrow;
             const float strength = playerBow ? 1.f : attackStrength;
+            if (thrownSpear)
+                damage = weapon.get<ESM::Weapon>()->mBase->mData.mThrust[1];
+            else
             {
                 const auto& attack = weapon.get<ESM::Weapon>()->mBase->mData.mChop;
                 damage = attack[0] + (attack[1] - attack[0]) * strength; // Bow/crossbow damage
             }
+            if (!thrownSpear)
             {
                 // Arrow/bolt damage
                 // NB in case of thrown weapons, we are applying the damage twice since projectile == weapon
@@ -2143,7 +2163,7 @@ namespace MWMechanics
             if (const ProjectileOutcome blocked = blockProjectile(attacker, victim, projectile, damage, flight, shieldHit);
                 blocked != ProjectileOutcome::Body)
             {
-                reduceWeaponCondition(damage, true, weapon, attacker);
+                wear(true);
                 MWBase::Environment::get().getLuaManager()->onHit(attacker, victim, weapon, projectile, 0,
                     attackStrength, 0.f, true, hitPosition, true, MWMechanics::DamageSourceType::Ranged, 0, false,
                     true);
@@ -2156,14 +2176,14 @@ namespace MWMechanics
             // A humanoid's broad collision shape also covers empty space around the visible body.
             if (flight && !contact && victim.getClass().isNpc() && victim != getPlayer() && world->getAnimation(victim))
             {
-                reduceWeaponCondition(damage, false, weapon, attacker);
+                wear(false);
                 MWBase::Environment::get().getLuaManager()->onHit(attacker, victim, weapon, projectile, 0,
                     attackStrength, 0.f, true, hitPosition, false, MWMechanics::DamageSourceType::Ranged);
                 return ProjectileOutcome::Missed;
             }
         }
 
-        reduceWeaponCondition(damage, validVictim, weapon, attacker);
+        wear(validVictim);
 
         if (validVictim)
         {
@@ -2435,9 +2455,11 @@ namespace MWMechanics
         // somewhat of a guess, but using the weapon weight makes sense
         const MWWorld::Store<ESM::GameSetting>& store
             = MWBase::Environment::get().getESMStore()->get<ESM::GameSetting>();
-        static const float fFatigueAttackBase = store.find("fFatigueAttackBase")->mValue.getFloat();
+        static const float vanillaFatigueAttackBase = store.find("fFatigueAttackBase")->mValue.getFloat();
+        const float fFatigueAttackBase = Warband::movementValue(vanillaFatigueAttackBase, 1.5f);
         static const float fFatigueAttackMult = store.find("fFatigueAttackMult")->mValue.getFloat();
-        static const float fWeaponFatigueMult = store.find("fWeaponFatigueMult")->mValue.getFloat();
+        static const float vanillaWeaponFatigueMult = store.find("fWeaponFatigueMult")->mValue.getFloat();
+        const float fWeaponFatigueMult = Warband::movementValue(vanillaWeaponFatigueMult, 0.6f);
         CreatureStats& stats = attacker.getClass().getCreatureStats(attacker);
         MWMechanics::DynamicStat<float> fatigue = stats.getFatigue();
         const float normalizedEncumbrance = attacker.getClass().getNormalizedEncumbrance(attacker);

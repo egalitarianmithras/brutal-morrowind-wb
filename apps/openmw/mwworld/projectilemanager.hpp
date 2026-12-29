@@ -153,6 +153,9 @@ namespace MWWorld
             float mAirLaunchSpeed = 0.f;
             bool mModelFacesBackward = false;
             bool mThrown = false;
+            // Wear of a thrown spear, so what lands is what was thrown. Not saved with a game in flight.
+            int mCharge = -1;
+            float mEnchantmentCharge = -1.f;
             bool mTouchedWater = false;
             bool mDropPending = false;
             std::uint64_t mFinisherAttackId = 0;

@@ -425,6 +425,11 @@ class Timeline:
         `level` and `hold` run from 0 (Warband's pose) to 1; `draw` is the time into
         Morrowind's shot whose string position the hand takes.
         """
+        # Warband shrugs the shoulders up to the neck, which on Morrowind's body draws the
+        # string past the eyes. First person keeps its own framing.
+        third = not np.any(self.arm_offset)
+        if third and level > 0:
+            self.settle_shoulders(world, level)
         bow = world['Weapon Bone']
         ahead = np.array([0.0, 1.0, 0.0])
         arrow = bow[:, 0] * (1 - level) + ahead * level
@@ -433,6 +438,12 @@ class Timeline:
         limbs -= (limbs @ arrow) * arrow
         limbs /= np.linalg.norm(limbs)
         world['Weapon Bone'] = np.stack([arrow, limbs, np.cross(arrow, limbs)], axis=1)
+        if third and level > 0:
+            place = self.placer(world)
+            wrist = place('Bip01 L Hand')
+            drop = place('Bip01 Neck')[2] - BOW_GRIP_BELOW_NECK
+            drop -= (wrist + world['Bip01 L Hand'] @ self.palm())[2]
+            self.reach_arm(world, place, 'L', wrist + level * np.array([0.0, 0.0, drop]))
         if hold <= 0:
             return
         place = self.placer(world)
@@ -443,6 +454,21 @@ class Timeline:
         wrist = grip + limbs * above - arrow * back - world['Bip01 R Hand'] @ in_right
         now = place('Bip01 R Hand')
         self.reach_arm(world, place, 'R', now + hold * (wrist - now))
+
+    def settle_shoulders(self, world, level):
+        """Turn the collar bones until the shoulders sit as far below the neck as at rest."""
+        rest = self.skeleton.position
+        for side in 'LR':
+            chain = [f'Bip01 {side} {part}' for part in ('Clavicle', 'UpperArm', 'Forearm', 'Hand')]
+            place = self.placer(world)
+            line = place(chain[1]) - place(chain[0])
+            wanted = (rest[chain[1]] - rest['Bip01 Neck'])[2] - (place(chain[1]) - place('Bip01 Neck'))[2]
+            length = np.linalg.norm(line)
+            height = np.clip(line[2] + level * wanted, -0.9 * length, 0.9 * length)
+            flat = line[:2] * np.sqrt(length ** 2 - height ** 2) / np.linalg.norm(line[:2])
+            swing = between(line, np.array([*flat, height]))
+            for name in chain:
+                world[name] = swing @ world[name]
 
     def bow_grip(self, world, left):
         """Record where the Weapon Bone sits in the right hand: its usual place, or for a bow
@@ -495,7 +521,7 @@ class Timeline:
             two_handed = any(word in holder for word in TWO_HANDED)
             grips.append(self.grip(resource, frame) if two_handed else None)
         for (t, _, _), (delta, root), grip, holder in zip(samples, poses, grips, holders):
-            shield_wrist = not bow and not any(word in holder for word in TWO_HANDED + ('fist', 'defend'))
+            shield_wrist = not bow and not any(word in holder for word in TWO_HANDED + ('fist', 'defend') + THROWS)
             # The hips always face ahead. The engine takes them from the walking animation and
             # the chest from the attack, so a turn kept in the hips would swing the aim aside.
             forward = delta[self.warband.index['abdomen']] @ np.array([0.0, 1.0, 0.0])
@@ -519,6 +545,9 @@ class Timeline:
                 # Carry the blade out from the neck, over the right shoulder.
                 place = self.placer(world)
                 self.reach_arm(world, place, 'R', place('Bip01 R Hand') + SHOULDER_SHIFT)
+            if holder in THROWS:
+                # Warband's javelins are modelled the other way round from a spear: turn the tip ahead.
+                world['Weapon Bone'] = world['Weapon Bone'] * np.array([1.0, -1.0, -1.0])
             if grip and grip[1] > 0:
                 self.place_left_hand(world, *grip)
             if bow:
@@ -650,6 +679,9 @@ class Timeline:
 # How far the dai-katana's hands move in the shouldered stance: right, forward, up.
 SHOULDER_SHIFT = np.array([6.0, 0.0, 0.0])
 # Words in a Warband action's name that mean both hands hold the weapon.
+# How far under the neck joint a drawn bow's grip is held, so the arrow passes under the chin.
+BOW_GRIP_BELOW_NECK = 11.0
+THROWS = ('spear_windup', 'release_javelin')
 TWO_HANDED = ('twohanded', 'greatsword', 'staff', 'polearm', 'shoulder')
 # Morrowind group suffix, and Warband's suffixes for unarmed/one-handed, two-handed and polearm use.
 CLASSES = ('', '1h', '2c', '2w', 'hh', 'ps')  # ps: a polearm carried with a shield
@@ -717,11 +749,9 @@ def stances(timeline, first_person=False, classes=CLASSES):
         loop(timeline, f'idle{suffix}', start, length)
     if first_person:
         return
-    # A crouch for each kind of drawn weapon; the engine looks them up by these names.
-    for suffix in classes:
-        if suffix in ('1h', '2c', '2w'):
-            start, (length,) = timeline.add(['crouch_pose'])
-            loop(timeline, f'idlesneak{suffix}', start, length)
+    if '' in classes:
+        start, (length,) = timeline.add(['crouch_pose'])
+        loop(timeline, 'idlesneak', start, length)
     turns = {'1h': 'single', '2c': 'greatsword', '2w': 'staff', 'ps': 'single',
              'kt': 'greatsword', 'dk': 'greatsword'}
     for way in ('left', 'right'):
@@ -957,6 +987,18 @@ def ranged(timeline, first_person, paces):
         timeline.copy('bowandarrow', 'bowandarrow', f'{part} start', f'{part} stop', mirror=True)
 
 
+def javelin(timeline):
+    """Warband's javelin throw, for throwing a spear."""
+    actions = timeline.warband.actions
+    _, resource, begin, end = actions['ready_javelin']
+    actions['spear_windup'] = (0.45, resource, begin, end)  # a quicker wind-up than Warband's
+    start, (windup, release) = timeline.add(['spear_windup', 'release_javelin'])
+    hit = min(max(timeline.reach('release_javelin', 'R'), 0.15), 0.6)
+    for name, at in (('start', 0), ('release', windup + release * hit), ('stop', windup + release)):
+        timeline.key(start + at, f'warbandthrow: {name}')
+    return windup, release, hit
+
+
 def katana(timeline, first_person, paces):
     actions = timeline.warband.actions
     for stance in ('stand_resting', 'stand_shoulder'):
@@ -1019,7 +1061,7 @@ def main():
                 else:
                     movement(timeline, paces)
                     stances(timeline)
-                for step in (attacks, back_draws, blocks, recoils, kick):
+                for step in (attacks, back_draws, blocks, recoils, kick, javelin):
                     step(timeline)
                 ranged(timeline, first_person, paces)
             for actor in (folder, folder.replace('xbase_anim', 'xbase_anim_female')):

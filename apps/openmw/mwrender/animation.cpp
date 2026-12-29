@@ -1133,6 +1133,7 @@ namespace MWRender
         bool mImportedDaggerArms = false;
         bool mImportedPairedArms = false;
         bool mImportedBow = false;
+        bool mWarband = false; // imported from Warband
         bool mNpcCombatWalk = false;
         // Dark Messiah's wounded NPC set: the same group names, used only while the actor is wounded.
         bool mBrutalWounded = false;
@@ -1539,6 +1540,7 @@ namespace MWRender
         // Warband's bow shot is timed like Morrowind's only through this, for the string.
         animsrc->mImportedBow
             = kfname.starts_with("animations/brutal_fp_bow/") || kfname.ends_with("/warband.kf");
+        animsrc->mWarband = kfname.ends_with("/warband.kf") || kfname.ends_with("/warband_katana.kf");
         if (Settings::game().mSmoothAnimTransitions || importedNpc || importedFamily)
         {
             constexpr VFS::Path::ExtensionView yaml("yaml");
@@ -1606,6 +1608,26 @@ namespace MWRender
     bool Animation::sourceInUse(const AnimSource& source) const
     {
         return (!source.mNpcCombatWalk || mNpcCombatWalking) && (!source.mBrutalWounded || mBrutalWounded);
+    }
+
+    bool Animation::sourceServes(const AnimSource& source, std::string_view group) const
+    {
+        return sourceInUse(source) && !(mVanillaRun && source.mWarband && group.starts_with("run"));
+    }
+
+    bool Animation::setVanillaRun(bool vanilla)
+    {
+        if (std::exchange(mVanillaRun, vanilla) == vanilla)
+            return false;
+        mAnimVelocities.clear();
+        return true;
+    }
+
+    bool Animation::hasVanillaGroup(std::string_view group) const
+    {
+        return std::ranges::any_of(mAnimSources, [&](const auto& source) {
+            return !source->mWarband && sourceInUse(*source) && source->getTextKeys().hasGroupStart(group);
+        });
     }
 
     bool Animation::setNpcCombatWalking(bool inCombat)
@@ -1891,7 +1913,7 @@ namespace MWRender
         AnimSourceList::reverse_iterator iter(mAnimSources.rbegin());
         for (; iter != mAnimSources.rend(); ++iter)
         {
-            if (!sourceInUse(**iter))
+            if (!sourceServes(**iter, groupname))
                 continue;
             const SceneUtil::TextKeyMap& textkeys = (*iter)->getTextKeys();
             if (reset(state, textkeys, groupname, start, stop, startpoint, loopfallback))
@@ -2738,7 +2760,7 @@ namespace MWRender
         AnimSourceList::const_reverse_iterator animsrc(mAnimSources.rbegin());
         for (; animsrc != mAnimSources.rend(); ++animsrc)
         {
-            if (!sourceInUse(**animsrc))
+            if (!sourceServes(**animsrc, groupname))
                 continue;
             const SceneUtil::TextKeyMap& keys = (*animsrc)->getTextKeys();
             if (keys.hasGroupStart(groupname))
@@ -2769,7 +2791,7 @@ namespace MWRender
 
             while (!(velocity > 1.0f) && ++animiter != mAnimSources.rend())
             {
-                if (!sourceInUse(**animiter))
+                if (!sourceServes(**animiter, groupname))
                     continue;
                 const SceneUtil::TextKeyMap& keys2 = (*animiter)->getTextKeys();
 

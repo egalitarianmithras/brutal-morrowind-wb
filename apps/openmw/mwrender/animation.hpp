@@ -321,6 +321,9 @@ namespace MWRender
         bool mBrutalWounded = false;
         bool mNpcCombatWalking = false;
         bool sourceInUse(const AnimSource& source) const;
+        // sourceInUse, less Warband's runs while Morrowind's are wanted.
+        bool sourceServes(const AnimSource& source, std::string_view group) const;
+        bool mVanillaRun = false;
 
         osg::ref_ptr<SceneUtil::LightListCallback> mLightListCallback;
 
@@ -457,6 +460,9 @@ namespace MWRender
         // Dark Messiah's wounded NPC: prefer the wounded clips of the same groups. Ends the
         // playing states those clips redefine; true when that changes the clips in use.
         bool setBrutalWounded(bool wounded);
+        /// Play run groups from other sources than Warband's. Returns whether this changed.
+        bool setVanillaRun(bool vanilla);
+        bool hasVanillaGroup(std::string_view group) const;
         bool setNpcCombatWalking(bool inCombat);
         bool isBrutalWounded() const { return mBrutalWounded; }
 

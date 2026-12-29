@@ -254,7 +254,24 @@ local function startGrab(explicitTarget)
     return true
 end
 
+-- With a spear readied under Warband combat, the grab key throws it instead.
+local function throwSpear()
+    if state ~= 'idle' or I.UI.getMode() or types.Actor.isDead(self) or not types.Actor.canMove(self)
+        or types.Actor.getStance(self) ~= types.Actor.STANCE.Weapon
+        or not types.Actor.getWarbandDirection(self) then
+        return false
+    end
+    local weapon = types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedRight)
+    if not weapon or not types.Weapon.objectIsInstance(weapon)
+        or types.Weapon.record(weapon).type ~= types.Weapon.TYPE.SpearTwoWide then
+        return false
+    end
+    types.Actor.throwWarbandSpear(self)
+    return true
+end
+
 local function onGrabTrigger()
+    if throwSpear() then return end
     if not canAct() then return end
     if state == 'idle' then
         startGrab()

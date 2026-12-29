@@ -266,6 +266,8 @@ namespace MWMechanics
         int mWarbandLookDir = 5; // Warband::Direction the player is now choosing.
         int mWarbandRecoil = 0; // This actor's blow was stopped: 1 by a shield, 2 by a weapon.
         int mWarbandAttackSerial = 0; // Counts swings, so a guard can answer each once.
+        bool mWarbandSprinting = false; // Sprinting under Warband Movement: faster, same Speed.
+        bool mWarbandThrowRequested = false; // The player asked to throw the readied spear.
         int mBrutalAttackKind = 1; // Transient observed stroke: 0 chop, 1 slash, 2 thrust.
         // Kinetic player gait chosen by Lua (0 = Morrowind run stance, 1 walk, 2 run, 3 sprint).
         int mBrutalGait = 0;

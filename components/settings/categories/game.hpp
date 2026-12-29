@@ -108,6 +108,7 @@ namespace Settings
         SettingValue<int> mWarbandAttackSensitivity{ mIndex, "Game", "warband attack sensitivity",
             makeClampSanitizerInt(25, 300) };
         SettingValue<bool> mWarbandKatana{ mIndex, "Game", "warband katana animations" };
+        SettingValue<bool> mWarbandMovement{ mIndex, "Game", "warband movement" };
         SettingValue<bool> mBrutalSwapSideAttacks{ mIndex, "Game", "brutal swap side attacks" };
         SettingValue<float> mBrutalProjectileGravity{ mIndex, "Game", "brutal projectile gravity",
             makeClampSanitizerFloat(0, 2) };

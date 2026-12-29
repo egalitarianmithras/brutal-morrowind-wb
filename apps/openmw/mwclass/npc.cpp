@@ -49,6 +49,7 @@
 #include "../mwmechanics/npcstats.hpp"
 #include "../mwmechanics/setbaseaisetting.hpp"
 #include "../mwmechanics/spellcasting.hpp"
+#include "../mwmechanics/warbandcombat.hpp"
 #include "../mwmechanics/weapontype.hpp"
 
 #include "../mwworld/actionopen.hpp"
@@ -1158,7 +1159,7 @@ namespace MWClass
             const float speed = gmst.fMinFlySpeed->mValue.getFloat()
                 + factor * (gmst.fMaxFlySpeed->mValue.getFloat() - gmst.fMinFlySpeed->mValue.getFloat());
             return std::max(0.f,
-                speed * (1.f - gmst.fEncumberedMoveEffect->mValue.getFloat() * normalizedEncumbrance));
+                speed * (1.f - MWMechanics::Warband::movementValue(gmst.fEncumberedMoveEffect->mValue.getFloat(), 0.25f) * normalizedEncumbrance));
         };
         if (ptr == MWMechanics::getPlayer() && Settings::game().mKineticPlayerMovement)
         {
@@ -1215,7 +1216,7 @@ namespace MWClass
 
         const GMST& gmst = getGmst();
         const MWMechanics::MagicEffects& mageffects = stats.getMagicEffects();
-        const float encumbranceTerm = gmst.fJumpEncumbranceBase->mValue.getFloat()
+        const float encumbranceTerm = MWMechanics::Warband::movementValue(gmst.fJumpEncumbranceBase->mValue.getFloat(), 0.35f)
             + gmst.fJumpEncumbranceMultiplier->mValue.getFloat() * (1.0f - normalizedEncumbrance);
 
         if (ptr == MWMechanics::getPlayer() && Settings::game().mKineticPlayerMovement)
@@ -1693,7 +1694,7 @@ namespace MWClass
         float walkSpeed = gmst.fMinWalkSpeed->mValue.getFloat()
             + 0.01f * stats.getAttribute(ESM::Attribute::Speed).getModified()
                 * (gmst.fMaxWalkSpeed->mValue.getFloat() - gmst.fMinWalkSpeed->mValue.getFloat());
-        walkSpeed *= 1.0f - gmst.fEncumberedMoveEffect->mValue.getFloat() * normalizedEncumbrance;
+        walkSpeed *= 1.0f - MWMechanics::Warband::movementValue(gmst.fEncumberedMoveEffect->mValue.getFloat(), 0.25f) * normalizedEncumbrance;
         walkSpeed = std::max(0.0f, walkSpeed);
         if (sneaking)
             walkSpeed *= gmst.fSneakSpeedMultiplier->mValue.getFloat();
@@ -1704,9 +1705,23 @@ namespace MWClass
     float Npc::getRunSpeed(const MWWorld::Ptr& ptr) const
     {
         const GMST& gmst = getGmst();
-        return getWalkSpeed(ptr)
+        float walkSpeed = getWalkSpeed(ptr);
+        if (MWMechanics::Warband::movement())
+        {
+            // Run as if Speed were at least the floor, and faster when sprinting. The
+            // attribute itself is left alone.
+            const MWMechanics::NpcStats& stats = getNpcStats(ptr);
+            const float speed = stats.getAttribute(ESM::Attribute::Speed).getModified();
+            const float wanted = std::max(speed, MWMechanics::Warband::runSpeedFloor)
+                + (stats.mWarbandSprinting ? MWMechanics::Warband::sprintSpeedBonus : 0.f);
+            const float minimum = gmst.fMinWalkSpeed->mValue.getFloat();
+            const float range = 0.01f * (gmst.fMaxWalkSpeed->mValue.getFloat() - minimum);
+            if (minimum + speed * range > 0.f)
+                walkSpeed *= (minimum + wanted * range) / (minimum + speed * range);
+        }
+        return walkSpeed
             * (0.01f * getSkill(ptr, ESM::Skill::Athletics) * gmst.fAthleticsRunBonus->mValue.getFloat()
-                + gmst.fBaseRunMultiplier->mValue.getFloat());
+                + MWMechanics::Warband::movementValue(gmst.fBaseRunMultiplier->mValue.getFloat(), 2.15f));
     }
 
     float Npc::getSwimSpeed(const MWWorld::Ptr& ptr) const

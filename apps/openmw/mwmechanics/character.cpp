@@ -65,6 +65,7 @@
 #include "../mwworld/datetimemanager.hpp"
 #include "../mwworld/esmstore.hpp"
 #include "../mwworld/inventorystore.hpp"
+#include "../mwworld/manualref.hpp"
 #include "../mwworld/player.hpp"
 #include "../mwworld/spellcaststate.hpp"
 
@@ -1117,6 +1118,9 @@ namespace MWMechanics
             && mAnimation->setNpcCombatWalking(mPtr.getClass().getCreatureStats(mPtr).getAiSequence().isInCombat()))
             force |= mCurrentMovement.starts_with("walk");
         const bool sprintRequested = mBrutalSprinting && movement == CharState_RunForward;
+        // Warband Movement sprints with Morrowind's own run.
+        const bool vanillaRun = sprintRequested && Warband::movement();
+        force |= mAnimation->setVanillaRun(vanillaRun);
         if (movement == mMovementState && !force && sprintRequested == mBrutalSprintRequested)
             return;
 
@@ -1178,9 +1182,16 @@ namespace MWMechanics
             movementAnimName = std::move(weapMovementAnimName);
         }
 
+        // Some weapons' runs exist only as Warband's: sprint with the plain run then.
+        if (vanillaRun && !mAnimation->hasVanillaGroup(movementAnimName))
+        {
+            movementAnimName = "runforward";
+            movemask = MWRender::BlendMask_All;
+        }
+
         // Dark Messiah's player sprint (@Megasprint_*) replaces the forward run.
         bool sprintAnim = false;
-        if (sprintRequested)
+        if (sprintRequested && !vanillaRun)
         {
             std::string sprint = "brutal_sprint";
             sprint += weapShortGroup;
@@ -1335,16 +1346,12 @@ namespace MWMechanics
             }
         }
 
-        // Warband has no bare-handed idles: a drawn weapon has its own crouch.
         if (mIdleState == CharState_IdleSneak && Warband::enabled()
-            && (isRealWeapon(mWeaponType) || mWeaponType == ESM::Weapon::HandToHand)
-            && mWeaponType != ESM::Weapon::MarksmanCrossbow)
+            && (mWeaponType == ESM::Weapon::MarksmanBow || mWeaponType == ESM::Weapon::MarksmanCrossbow))
         {
-            std::string armed = idleGroup + std::string(shortGroup);
-            if (!mAnimation->hasAnimation(armed))
-                armed = fallbackShortWeaponGroup(idleGroup);
+            const std::string armed = idleGroup + std::string(shortGroup);
             if (mAnimation->hasAnimation(armed))
-                idleGroup = std::move(armed);
+                idleGroup = armed;
         }
 
         MWRender::Animation::AnimPriority priority = getIdlePriority(mIdleState);
@@ -3146,11 +3153,116 @@ namespace MWMechanics
         mAnimation->disable(sSwordWipe);
     }
 
+    bool CharacterController::updateWarbandThrow()
+    {
+        constexpr std::string_view group = "warbandthrow";
+        if (mPtr != getPlayer())
+            return false;
+        CreatureStats& stats = mPtr.getClass().getCreatureStats(mPtr);
+        const bool requested = std::exchange(stats.mWarbandThrowRequested, false);
+        const bool throwing = !mWarbandThrowWeapon.isEmpty();
+        if (!requested && !throwing)
+            return false;
+
+        auto& inventory = mPtr.getClass().getInventoryStore(mPtr);
+        const auto equipped = inventory.getSlot(MWWorld::InventoryStore::Slot_CarriedRight);
+        const bool able = Warband::enabled() && stats.getDrawState() == DrawState::Weapon && !stats.isDead()
+            && !stats.isParalyzed() && !stats.getKnockedDown();
+
+        if (!throwing)
+        {
+            if (!able || equipped == inventory.end() || equipped->getType() != ESM::Weapon::sRecordId
+                || equipped->get<ESM::Weapon>()->mBase->mData.mType != ESM::Weapon::SpearTwoWide
+                || mWeaponType != ESM::Weapon::SpearTwoWide || mUpperBodyState != UpperBodyState::WeaponEquipped
+                || mHitState != CharState_None || isScriptedAnimPlaying() || !physicalProjectiles()
+                || !mAnimation->hasAnimation(group))
+                return false;
+            mWarbandThrowWeapon = *equipped;
+            mWarbandThrowReleased = false;
+            setAttackingOrSpell(false);
+            MWRender::Animation::AnimPriority priority = Priority_Weapon;
+            priority[MWRender::BoneGroup_LowerBody] = Priority_WeaponLowerBody;
+            playBlendedAnimation(group, priority, MWRender::BlendMask_All, true, 1.f, "start", "stop", 0.f, 0);
+            if (mAnimation->isPlaying(group))
+                return true;
+            mWarbandThrowWeapon = {};
+            return false;
+        }
+
+        // Before the spear leaves the hand, anything that takes it away stops the throw.
+        const bool interrupted = !mWarbandThrowReleased
+            && (!able || mHitState != CharState_None || equipped == inventory.end() || *equipped != mWarbandThrowWeapon);
+        if (!interrupted && !mWarbandThrowReleased && mAnimation->isPlaying(group)
+            && mAnimation->getCurrentTime(group) >= mAnimation->getTextKeyTime("warbandthrow: release"))
+            releaseWarbandSpear();
+
+        float complete = 0.f;
+        if (interrupted || !mAnimation->getInfo(group, &complete) || complete >= 1.f)
+        {
+            finishWarbandThrow();
+            return false;
+        }
+        return true;
+    }
+
+    void CharacterController::releaseWarbandSpear()
+    {
+        mWarbandThrowReleased = true;
+        const auto world = MWBase::Environment::get().getWorld();
+
+        // Throw a copy carrying the spear's wear, so it can be picked up as it was.
+        MWWorld::ManualRef ref(
+            *MWBase::Environment::get().getESMStore(), mWarbandThrowWeapon.getCellRef().getRefId(), 1);
+        MWWorld::Ptr spear = ref.getPtr();
+        spear.getCellRef().setCharge(mWarbandThrowWeapon.getCellRef().getCharge());
+        spear.getCellRef().setEnchantmentCharge(mWarbandThrowWeapon.getCellRef().getEnchantmentCharge());
+
+        const auto& position = mPtr.getRefData().getPosition();
+        const osg::Quat orient = osg::Quat(position.rot[0], osg::Vec3f(-1, 0, 0))
+            * osg::Quat(position.rot[2], osg::Vec3f(0, 0, -1));
+        // From beside the head, on the throwing arm's side.
+        const osg::Vec3f origin
+            = world->getActorHeadTransform(mPtr).getTrans() + orient * osg::Vec3f(12.f, 40.f, -8.f);
+
+        applyFatigueLoss(mPtr, spear, 1.f, false);
+        world->launchProjectile(mPtr, spear, origin, orient, spear, getProjectileLaunchSpeed(true, 1.f), 1.f);
+
+        mAnimation->showWeapons(false);
+        mPtr.getClass().getInventoryStore(mPtr).remove(mWarbandThrowWeapon, 1);
+    }
+
+    void CharacterController::finishWarbandThrow()
+    {
+        auto& inventory = mPtr.getClass().getInventoryStore(mPtr);
+        if (mWarbandThrowReleased)
+        {
+            // Draw the next spear of the same kind, if there is one.
+            if (inventory.getSlot(MWWorld::InventoryStore::Slot_CarriedRight) == inventory.end())
+            {
+                const ESM::RefId id = mWarbandThrowWeapon.getCellRef().getRefId();
+                for (auto it = inventory.begin(); it != inventory.end(); ++it)
+                    if (it->getCellRef().getRefId() == id && it->getCellRef().getCount() > 0
+                        && it->getClass().getItemHealth(*it) > 0)
+                    {
+                        inventory.equip(MWWorld::InventoryStore::Slot_CarriedRight, it);
+                        break;
+                    }
+            }
+            else
+                mAnimation->showWeapons(true);
+        }
+        mWarbandThrowWeapon = {};
+        mWarbandThrowReleased = false;
+        mAnimation->disable("warbandthrow");
+    }
+
     bool CharacterController::updateWeaponState()
     {
         if (mPtr == getPlayer()
             && updateBrutalWeaponWipe(
                 static_cast<int>(MWBase::Environment::get().getWorld()->getPlayer().takeWeaponWipeRequest())))
+            return false;
+        if (updateWarbandThrow())
             return false;
 
         auto& inputStats = mPtr.getClass().getCreatureStats(mPtr);
@@ -4467,7 +4579,10 @@ namespace MWMechanics
             bool isrunning = cls.getCreatureStats(mPtr).getStance(MWMechanics::CreatureStats::Stance_Run) && !flying;
             CreatureStats& stats = cls.getCreatureStats(mPtr);
             // A Lua-selected Dark Messiah gait replaces Morrowind's run stance.
-            const int inputGait = (kineticPlayer || Settings::game().mBrutalSlide) ? stats.mBrutalGait : 0;
+            const int inputGait
+                = (kineticPlayer || Settings::game().mBrutalSlide || (isPlayer && Warband::movement()))
+                ? stats.mBrutalGait
+                : 0;
             const int gait = forcedWalk ? MWPhysics::PlayerKinetics::Gait_Walk : inputGait;
             if (gait != MWPhysics::PlayerKinetics::Gait_Stance)
                 isrunning = gait != MWPhysics::PlayerKinetics::Gait_Walk && !flying;
@@ -4682,9 +4797,18 @@ namespace MWMechanics
                 speed = MWPhysics::PlayerKinetics::directionalSpeed(effective, sneak, vec.x(), vec.y())
                     * movementSettings.mSpeedFactor;
             }
-            mBrutalSprinting = (kineticPlayer || Settings::game().mBrutalSlide)
-                && gait == MWPhysics::PlayerKinetics::Gait_Sprint && !sneak && !inwater && !flying && speed > 0.f
-                && vec.y() > 0.3f && vec.x() * vec.x() <= 0.09f;
+            bool wantsSprint = (kineticPlayer || Settings::game().mBrutalSlide || Warband::movement())
+                && gait == MWPhysics::PlayerKinetics::Gait_Sprint;
+            if (!isPlayer && Warband::movement() && cls.isNpc() && isrunning && stats.getAiSequence().isInCombat())
+            {
+                MWWorld::Ptr opponent;
+                wantsSprint = stats.getAiSequence().getCombatTarget(opponent)
+                    && (opponent.getRefData().getPosition().asVec3() - mPtr.getRefData().getPosition().asVec3())
+                            .length2()
+                        > Warband::npcSprintDistance * Warband::npcSprintDistance;
+            }
+            mBrutalSprinting = wantsSprint && !sneak && !inwater && !flying && speed > 0.f && vec.y() > 0.3f
+                && vec.x() * vec.x() <= 0.09f;
             vec.x() *= speed;
             vec.y() *= speed;
             // The physics channel retains the sprint's world momentum throughout a
@@ -4701,6 +4825,8 @@ namespace MWMechanics
                 vec = osg::Vec3f();
                 mBrutalSprinting = false;
             }
+
+            stats.mWarbandSprinting = Warband::movement() && mBrutalSprinting;
 
             CharacterState movestate = CharState_None;
             CharacterState idlestate = CharState_None;
@@ -4741,10 +4867,14 @@ namespace MWMechanics
                 {
                     // reduce fatigue
                     float fatigueLoss = 0.f;
-                    static const float fFatigueRunBase = gmst.find("fFatigueRunBase")->mValue.getFloat();
-                    static const float fFatigueRunMult = gmst.find("fFatigueRunMult")->mValue.getFloat();
-                    static const float fFatigueSwimWalkBase = gmst.find("fFatigueSwimWalkBase")->mValue.getFloat();
-                    static const float fFatigueSwimRunBase = gmst.find("fFatigueSwimRunBase")->mValue.getFloat();
+                    static const float vanillaFatigueRunBase = gmst.find("fFatigueRunBase")->mValue.getFloat();
+                    const float fFatigueRunBase = Warband::movementValue(vanillaFatigueRunBase, 6.95f);
+                    static const float vanillaFatigueRunMult = gmst.find("fFatigueRunMult")->mValue.getFloat();
+                    const float fFatigueRunMult = Warband::movementValue(vanillaFatigueRunMult, 0.6f);
+                    static const float vanillaFatigueSwimWalkBase = gmst.find("fFatigueSwimWalkBase")->mValue.getFloat();
+                    const float fFatigueSwimWalkBase = Warband::movementValue(vanillaFatigueSwimWalkBase, 2.f);
+                    static const float vanillaFatigueSwimRunBase = gmst.find("fFatigueSwimRunBase")->mValue.getFloat();
+                    const float fFatigueSwimRunBase = Warband::movementValue(vanillaFatigueSwimRunBase, 3.f);
                     static const float fFatigueSwimWalkMult = gmst.find("fFatigueSwimWalkMult")->mValue.getFloat();
                     static const float fFatigueSwimRunMult = gmst.find("fFatigueSwimRunMult")->mValue.getFloat();
                     static const float fFatigueSneakBase = gmst.find("fFatigueSneakBase")->mValue.getFloat();

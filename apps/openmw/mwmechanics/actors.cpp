@@ -48,6 +48,7 @@
 
 #include "actor.hpp"
 #include "actorutil.hpp"
+#include "warbandcombat.hpp"
 #include "aicombat.hpp"
 #include "combat.hpp"
 #include "aicombataction.hpp"
@@ -944,7 +945,8 @@ namespace MWMechanics
             return;
 
         // Restore fatigue
-        static const float fFatigueReturnBase = settings.find("fFatigueReturnBase")->mValue.getFloat();
+        static const float vanillaFatigueReturnBase = settings.find("fFatigueReturnBase")->mValue.getFloat();
+        const float fFatigueReturnBase = Warband::movementValue(vanillaFatigueReturnBase, 7.f);
         static const float fFatigueReturnMult = settings.find("fFatigueReturnMult")->mValue.getFloat();
         static const float fEndFatigueMult = settings.find("fEndFatigueMult")->mValue.getFloat();
 
@@ -1084,7 +1086,8 @@ namespace MWMechanics
         const float endurance = stats.getAttribute(ESM::Attribute::Endurance).getModified();
         const MWWorld::Store<ESM::GameSetting>& settings
             = MWBase::Environment::get().getESMStore()->get<ESM::GameSetting>();
-        static const float fFatigueReturnBase = settings.find("fFatigueReturnBase")->mValue.getFloat();
+        static const float vanillaFatigueReturnBase = settings.find("fFatigueReturnBase")->mValue.getFloat();
+        const float fFatigueReturnBase = Warband::movementValue(vanillaFatigueReturnBase, 7.f);
         static const float fFatigueReturnMult = settings.find("fFatigueReturnMult")->mValue.getFloat();
 
         const float x = fFatigueReturnBase + fFatigueReturnMult * endurance;

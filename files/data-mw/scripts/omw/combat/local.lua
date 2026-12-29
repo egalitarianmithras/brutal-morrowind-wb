@@ -1,5 +1,4 @@
 local core = require('openmw.core')
-local vfs = require('openmw.vfs')
 local I = require('openmw.interfaces')
 local self = require('openmw.self')
 local storage = require('openmw.storage')
@@ -181,30 +180,6 @@ local function setDamage(attack, what, damage)
     attack.damage[what] = damage
 end
 
--- Warband's own impact sounds, once imported into sound/warband/hit/. Returns the folder
--- for this blow, or nil to leave Morrowind's sounds in place.
-local function warbandHitSounds(attack)
-    local weapon = attack.weapon
-    if not attack.ammo and not (weapon and weapon:isValid() and types.Weapon.objectIsInstance(weapon)) then
-        return nil
-    end
-    local kind
-    if attack.sourceType == I.Combat.ATTACK_SOURCE_TYPES.Ranged then
-        kind = 'arrow'
-    else
-        local t = types.Weapon.record(weapon).type
-        local T = types.Weapon.TYPE
-        local blunt = t == T.BluntOneHand or t == T.BluntTwoClose or t == T.BluntTwoWide
-        kind = (blunt and 'wood_' or 'metal_') .. (attack.warbandArmoured and 'high_' or 'low_')
-            .. ((getDamage(attack, 'health') or 0) >= 15 and 'high' or 'low')
-    end
-    local files = {}
-    for file in vfs.pathsWithPrefix('sound/warband/hit/' .. kind .. '/') do
-        files[#files + 1] = file
-    end
-    return #files > 0 and files or nil
-end
-
 local function applyArmor(attack)
     local healthDamage = getDamage(attack, 'health')
     if healthDamage > 0 then
@@ -213,7 +188,6 @@ local function applyArmor(attack)
         setDamage(attack, 'health', math.max(healthDamageAdjusted, 1))
         local item = I.Combat.pickRandomArmor()
         local skillid = I.Combat.getArmorSkill(item)
-        attack.warbandArmoured = skillid == 'mediumarmor' or skillid == 'heavyarmor'
         if I.SkillProgression then
             I.SkillProgression.skillUsed(skillid, {useType = I.SkillProgression.SKILL_USE_TYPES.Armor_HitByOpponent})
         end
@@ -225,7 +199,7 @@ local function applyArmor(attack)
 
             -- Player kicks/bash select their sound below; native NPC impacts
             -- have already played it before this queued damage handler.
-            if attack.brutalNativeImpactSound or useBrutalImpactSound(attack) or warbandHitSounds(attack) then
+            if attack.brutalNativeImpactSound or useBrutalImpactSound(attack) then
             elseif skillid == 'lightarmor' then
                 core.sound.playSound3d('Light Armor Hit', self)
             elseif skillid == 'mediumarmor' then
@@ -333,12 +307,7 @@ local function onHit(data)
         if brutalSound then core.sound.playSound3d(data.brutalKick and 'Brutal Kick Hit' or data.brutalBash, self) end
         if getDamage(data, 'health') > 0 then
             if not brutalSound and not data.brutalNativeImpactSound then
-                local files = warbandHitSounds(data)
-                if files then
-                    core.sound.playSoundFile3d(files[math.random(#files)], self)
-                else
-                    core.sound.playSound3d('Health Damage', self)
-                end
+                core.sound.playSound3d('Health Damage', self)
             end
             if data.hitPos then
                 I.Combat.spawnBloodEffect(data.hitPos)

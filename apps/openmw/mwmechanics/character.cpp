@@ -3182,7 +3182,7 @@ namespace MWMechanics
             setAttackingOrSpell(false);
             MWRender::Animation::AnimPriority priority = Priority_Weapon;
             priority[MWRender::BoneGroup_LowerBody] = Priority_WeaponLowerBody;
-            playBlendedAnimation(group, priority, MWRender::BlendMask_All, true, 1.f, "start", "stop", 0.f, 0);
+            playBlendedAnimation(std::string(group), priority, MWRender::BlendMask_All, true, 1.f, "start", "stop", 0.f, 0);
             if (mAnimation->isPlaying(group))
                 return true;
             mWarbandThrowWeapon = {};

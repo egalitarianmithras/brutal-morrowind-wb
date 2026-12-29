@@ -3297,6 +3297,17 @@ namespace MWMechanics
                 mAnimation->setAccurateAiming(false);
                 return false;
             }
+            // No attack can be readied while sprinting; one being held is put away, as for a block.
+            if (Warband::movement() && mBrutalSprinting && mWeaponType != ESM::Weapon::Spell
+                && inputStats.getDrawState() == DrawState::Weapon && mUpperBodyState >= UpperBodyState::WeaponEquipped
+                && mUpperBodyState <= UpperBodyState::AttackWindUp
+                && (mUpperBodyState > UpperBodyState::WeaponEquipped || getAttackingOrSpell()))
+            {
+                cancelBrutalAttackForBlock();
+                mAnimation->setPitchFactor(0.f);
+                mAnimation->setAccurateAiming(false);
+                return false;
+            }
         }
         // The normal guard-attack keeps the input's age. A cancelled attack is
         // masked until Use is released, so it cannot charge again under the guard.
@@ -4542,6 +4553,10 @@ namespace MWMechanics
                 sneak = false;
             if (isPlayer && cls.getCreatureStats(mPtr).mBrutalSlideBlocked)
                 sneak = true;
+            // Under Warband Movement the player only walks backwards, straight or at an angle.
+            if (isPlayer && Warband::movement() && !flying && !inwater
+                && cls.getMovementSettings(mPtr).mPosition[1] < -0.01f)
+                cls.getCreatureStats(mPtr).setMovementFlag(CreatureStats::Flag_Run, false);
             bool isrunning = cls.getCreatureStats(mPtr).getStance(MWMechanics::CreatureStats::Stance_Run) && !flying;
             CreatureStats& stats = cls.getCreatureStats(mPtr);
             // A Lua-selected Dark Messiah gait replaces Morrowind's run stance.
@@ -4549,7 +4564,12 @@ namespace MWMechanics
                 = (kineticPlayer || Settings::game().mBrutalSlide || (isPlayer && Warband::movement()))
                 ? stats.mBrutalGait
                 : 0;
-            const int gait = forcedWalk ? MWPhysics::PlayerKinetics::Gait_Walk : inputGait;
+            // The sprint button does nothing for a walking player.
+            const bool walkingSprint = isPlayer && Warband::movement()
+                && inputGait == MWPhysics::PlayerKinetics::Gait_Sprint && !isrunning;
+            const int gait = forcedWalk ? MWPhysics::PlayerKinetics::Gait_Walk
+                : walkingSprint         ? MWPhysics::PlayerKinetics::Gait_Stance
+                                        : inputGait;
             if (gait != MWPhysics::PlayerKinetics::Gait_Stance)
                 isrunning = gait != MWPhysics::PlayerKinetics::Gait_Walk && !flying;
             Movement& movementSettings = cls.getMovementSettings(mPtr);
@@ -5194,18 +5214,20 @@ namespace MWMechanics
                     // Vanilla caps the played animation speed.
                     const float maxSpeedMult = 10.f;
                     const float speedMult = speed / mMovementAnimSpeed;
-                    // Slower steps for Warband's walk and for sprinting.
+                    // Slower steps for Warband's walk and run, and for sprinting.
                     float stepRate = 1.f;
-                    const float share = Settings::game().mWarbandStepRate / 100.f;
-                    if (Warband::enabled() && mCurrentMovement.starts_with("walk")
-                        && mAnimation->isWarbandGroup(mCurrentMovement))
+                    const bool warbandSteps
+                        = Warband::enabled() && mAnimation->isWarbandGroup(mCurrentMovement);
+                    if (warbandSteps && mCurrentMovement.starts_with("walk"))
                     {
+                        const float share = Settings::game().mWarbandWalkRate / 100.f;
                         const bool stretched = mCurrentMovement.starts_with("walkforward")
                             || mCurrentMovement.starts_with("walkback");
                         stepRate = stretched ? std::min(1.f, share * Warband::walkStrideStretch) : share;
                     }
-                    else if (Warband::movement() && mBrutalSprinting && mCurrentMovement.starts_with("run"))
-                        stepRate = share;
+                    else if (mCurrentMovement.starts_with("run")
+                        && (warbandSteps || (Warband::movement() && mBrutalSprinting)))
+                        stepRate = Settings::game().mWarbandRunRate / 100.f;
                     const float played = std::min(maxSpeedMult, speedMult * stepRate);
                     mAnimation->adjustSpeedMult(mCurrentMovement, played);
                     // Make sure the actual speed is the "expected" speed even though the animation is slower

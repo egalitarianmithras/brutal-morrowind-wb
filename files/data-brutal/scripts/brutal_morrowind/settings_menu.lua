@@ -81,7 +81,8 @@ local options={setting('enabled','checkbox'),setting('allowThirdPerson','checkbo
     {key='sprintBinding',renderer='inputBinding',argument={key=bindings.SPRINT,type='action'},name='Blank',default=D.sprintBinding},
     {key='wipeBinding',renderer='inputBinding',argument={key=bindings.WIPE,type='trigger'},name='Blank',default=D.wipeBinding},
     setting('warbandDirectionSensitivity','warbandSlider',{min=25,max=300,step=5}),
-    setting('warbandStepRate','warbandSlider',{min=40,max=100,step=5}),
+    setting('warbandWalkRate','warbandSlider',{min=40,max=100,step=5}),
+    setting('warbandRunRate','warbandSlider',{min=40,max=100,step=5}),
     setting('warbandKatanaAnimations','checkbox'),
     setting('warbandMovement','checkbox'),
 }

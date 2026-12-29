@@ -39,9 +39,12 @@ local function update()
     local needed = C.sprintStaminaNeeded / C.staminaMax
     -- The reserve is needed only to start. An active sprint can use all remaining
     -- stamina; once exhausted, the sprint button must be released to start again.
-    if not shift or overloaded or (staminaEnabled and fraction <= 0) or types.Actor.isSwimming(self) then
+    -- Warband Movement: a sprint ends when fatigue runs out and needs a fifth of it to start.
+    if warband then needed = 0.2 end
+    local limited = warband or staminaEnabled
+    if not shift or overloaded or (limited and fraction <= 0) or types.Actor.isSwimming(self) then
         sprinting = false
-    elseif not shiftWasDown and (not staminaEnabled or fraction >= needed) then
+    elseif not shiftWasDown and (not limited or fraction >= needed) then
         sprinting = true
     end
     shiftWasDown = shift

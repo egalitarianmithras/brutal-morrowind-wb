@@ -523,6 +523,16 @@ class Timeline:
             for name in chain:
                 world[name] = swing @ world[name]
 
+    def bow_spine(self):
+        """The lower spine's place in the bow stance."""
+        _, resource, frame = self.frames('stand_man')[0]
+        delta, _ = self.warband.pose(resource, frame)
+        forward = delta[self.warband.index['abdomen']] @ np.array([0.0, 1.0, 0.0])
+        yaw = np.arctan2(-forward[0], forward[1])
+        unturn = np.array([[np.cos(yaw), np.sin(yaw), 0], [-np.sin(yaw), np.cos(yaw), 0], [0, 0, 1]])
+        source = self.warband.index[BONES['Bip01 Spine'][0]]
+        return unturn @ delta[source] @ self.align['Bip01 Spine'] @ self.skeleton.rotation['Bip01 Spine']
+
     def bow_grip(self, world, left):
         """Record where the Weapon Bone sits in the right hand: its usual place, or for a bow
         the palm of the left hand."""
@@ -534,7 +544,7 @@ class Timeline:
         self.held.append(offset)
 
     def add(self, actions, direction=None, level=False, arms=None, hold=None, pace=None, bow=False,
-            left_only=False, shot=None, stride=1.0):
+            left_only=False, shot=None, stride=1.0, right_wrist=False):
         """Append the named actions back to back; return (start, [duration of each]).
 
         `arms` names an action whose first pose the arms keep throughout; `hold` names a
@@ -603,7 +613,17 @@ class Timeline:
                 world['Weapon Bone'] = world['Weapon Bone'] * np.array([1.0, -1.0, -1.0])
             if grip and grip[1] > 0:
                 self.place_left_hand(world, *grip)
+            if right_wrist or bow:
+                # Warband cocks the empty right hand forward; keep Morrowind's own wrist.
+                if not shot:
+                    own = self.vanilla.rotation('Bip01 R Hand', self.vanilla.span('idle')[0])
+                    if own is not None:
+                        world['Bip01 R Hand'] = world['Bip01 R Forearm'] @ quat_matrix(own / np.linalg.norm(own))
             if bow:
+                # The game takes the body up to the lower spine from the legs' animation and the
+                # rest from the shot. With the lower spine the same in every bow pose, the shot
+                # sits as authored over any of them and the arrow stays level.
+                world['Bip01 Spine'] = self.bow_spine()
                 item = self.warband.index['item.L']
                 axes = delta[item] @ AXES @ self.warband.rest_rotation[item]
                 # Morrowind's bow: the arrow along X, the limbs along Y.
@@ -789,7 +809,7 @@ def movement(timeline, paces, classes=CLASSES):
                 like = {'kt': '1h', 'dk': '2c'}.get(suffix)
                 start, (length,) = timeline.add([action], direction, hold='idlehh' if suffix == 'hh' else None,
                                                 pace=paces[f'{gait}{way}{like}'] if like else None,
-                                                stride=stride_of(gait, way))
+                                                stride=stride_of(gait, way), right_wrist=suffix == '')
                 paces[group] = timeline.last_pace
                 loop(timeline, group, start, length)
                 timeline.key(start + length * 0.02, 'soundgen: left')

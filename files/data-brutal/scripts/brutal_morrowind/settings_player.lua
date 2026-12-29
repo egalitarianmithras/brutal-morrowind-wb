@@ -39,7 +39,8 @@ local function apply()
     end
     types.Actor.setBrutalGroundFinisherHealth(self,S.mode('groundFinisherHealth'))
     types.Actor.setWarbandAttackSensitivity(self,S.mode('warbandDirectionSensitivity'))
-    types.Actor.setWarbandStepRate(self,S.mode('warbandStepRate'))
+    types.Actor.setWarbandWalkRate(self,S.mode('warbandWalkRate'))
+    types.Actor.setWarbandRunRate(self,S.mode('warbandRunRate'))
     if types.Actor.setBrutalStaminaJump then
         local jumpModes={off=0,darkMessiah=1,vanilla=2}
         types.Actor.setBrutalStaminaJump(self,jumpModes[S.mode('staminaJump')] or 1)

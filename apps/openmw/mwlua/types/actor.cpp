@@ -580,11 +580,17 @@ namespace MWLua
             context.mLuaManager->addAction(
                 [percentage] { Settings::game().mBrutalGroundFinisherHealth.set(percentage); });
         };
-        actor["setWarbandStepRate"] = [context](const SelfObject& self, int percentage) {
+        actor["setWarbandWalkRate"] = [context](const SelfObject& self, int percentage) {
             const auto ptr = self.ptr();
             if (ptr != MWMechanics::getPlayer())
                 return;
-            context.mLuaManager->addAction([percentage] { Settings::game().mWarbandStepRate.set(percentage); });
+            context.mLuaManager->addAction([percentage] { Settings::game().mWarbandWalkRate.set(percentage); });
+        };
+        actor["setWarbandRunRate"] = [context](const SelfObject& self, int percentage) {
+            const auto ptr = self.ptr();
+            if (ptr != MWMechanics::getPlayer())
+                return;
+            context.mLuaManager->addAction([percentage] { Settings::game().mWarbandRunRate.set(percentage); });
         };
         actor["setWarbandAttackSensitivity"] = [context](const SelfObject& self, int percentage) {
             if (self.ptr() != MWMechanics::getPlayer())

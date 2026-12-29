@@ -50,7 +50,7 @@ namespace MWMechanics::Warband
     // NPCs sprint to close a gap to their opponent wider than this.
     constexpr float npcSprintDistance = 600.f;
     // Sprinting tires this many times as fast as running.
-    constexpr float sprintFatigueFactor = 3.f;
+    constexpr float sprintFatigueFactor = 4.f;
     // The importer lengthens Warband's walking stride by this much (convert.py WALK_STRIDE).
     constexpr float walkStrideStretch = 1.25f;
 

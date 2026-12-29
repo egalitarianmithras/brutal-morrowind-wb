@@ -170,12 +170,23 @@ local startUse = false
 input.registerActionHandler('Use', async:callback(function(value)
     if value and combatAllowed() then startUse = true end
 end))
+-- A click with nothing readied draws the weapon; attacking waits for the next click.
+local drawnByUse = false
+local function carryingObject()
+    return I.BrutalObjectGrab ~= nil and I.BrutalObjectGrab.status().active
+end
 local function processAttacking()
+    if drawnByUse and not input.getBooleanActionValue('Use') then drawnByUse = false end
+    if startUse and Actor.getStance(self) == Actor.STANCE.Nothing and not carryingObject()
+        and Player.getControlSwitch(self, Player.CONTROL_SWITCH.Fighting) then
+        Actor.setStance(self, Actor.STANCE.Weapon)
+        drawnByUse = true
+    end
     -- for spell-casting, set controls.use to true for exactly one frame
     -- otherwise spell casting is attempted every frame while Use is true
     if Actor.getStance(self) == Actor.STANCE.Spell then
         self.controls.use = startUse and self.ATTACK_TYPE.Any or self.ATTACK_TYPE.NoAttack
-    elseif Actor.getStance(self) == Actor.STANCE.Weapon and input.getBooleanActionValue('Use') then
+    elseif Actor.getStance(self) == Actor.STANCE.Weapon and input.getBooleanActionValue('Use') and not drawnByUse then
         self.controls.use = self.ATTACK_TYPE.Any
     else
         self.controls.use = self.ATTACK_TYPE.NoAttack

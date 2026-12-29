@@ -1623,6 +1623,15 @@ namespace MWRender
         return true;
     }
 
+    bool Animation::isWarbandGroup(std::string_view group) const
+    {
+        // The last source that has a group is the one that plays it.
+        for (auto it = mAnimSources.rbegin(); it != mAnimSources.rend(); ++it)
+            if (sourceServes(**it, group) && (*it)->getTextKeys().hasGroupStart(group))
+                return (*it)->mWarband;
+        return false;
+    }
+
     bool Animation::hasVanillaGroup(std::string_view group) const
     {
         return std::ranges::any_of(mAnimSources, [&](const auto& source) {

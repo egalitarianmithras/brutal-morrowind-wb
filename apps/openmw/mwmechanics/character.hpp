@@ -10,6 +10,7 @@
 #include "../mwworld/ptr.hpp"
 
 #include "../mwrender/animation.hpp"
+#include "warbandcombat.hpp"
 #include "brutalnpccombat.hpp"
 
 namespace MWWorld
@@ -305,13 +306,9 @@ namespace MWMechanics
         bool mBrutalAttackCancelled = false; // Wait for Use up after a block cancellation.
         bool mBrutalCancelBlockHeld = false;
         std::uint64_t mBrutalAcceptedStrikes = 0;
-        float mWarbandLookYaw = 0.f; // Decaying sum of recent look input.
-        float mWarbandLookPitch = 0.f;
+        Warband::LookStick mWarbandStick; // The view's movement, as a gamepad stick.
         int mWarbandLookDir = 0; // Warband::Direction
-        bool mWarbandLookFresh = false; // No direction has been picked since the last attack.
-        bool mWarbandReleased = false;
-        float mWarbandQuiet = 0.f; // Seconds without looking around or attacking.
-        bool mWarbandAnyMove = false; // The next movement picks, however small.
+        float mWarbandTilt = 0.f; // How far the upper body follows the view up or down.
         std::string mWarbandSettle; // The follow-up pose owed after a katana swing, or playing.
         bool mWarbandSettling = false;
         float mBrutalFallPeakZ{ 0.f };

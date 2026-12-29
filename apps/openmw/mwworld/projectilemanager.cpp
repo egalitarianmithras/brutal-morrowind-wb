@@ -715,7 +715,8 @@ namespace MWWorld
             dir.set(0.f, 1.f, 0.f);
 
         MWWorld::ManualRef ref(*MWBase::Environment::get().getESMStore(), state.mIdArrow, 1);
-        if (!ref.getPtr().getClass().getEnchantment(ref.getPtr()).empty())
+        // A thrown spear is a weapon still, enchanted or not.
+        if (!isSpear(ref.getPtr()) && !ref.getPtr().getClass().getEnchantment(ref.getPtr()).empty())
         {
             MWBase::Environment::get().getLuaManager()->missileLanded(
                 state.getCaster(), {}, {}, state.mIdArrow, "spent", "water", position);
@@ -730,6 +731,7 @@ namespace MWWorld
         esmPos.pos[2] = position.z();
 
         MWWorld::Ptr placed = world->placeObject(ref.getPtr(), cell, esmPos);
+        keepWear(placed, state.mCharge, state.mEnchantmentCharge);
         if (!placed.isEmpty())
         {
             const float mass = std::clamp(placed.getClass().getWeight(placed), 0.1f, 5.f);

@@ -43,8 +43,6 @@ dynamicProps: Physical projectiles and movable items
 dynamicPropsDescription: "Impacts move loose items. Arrows, bolts and thrown weapons fly on an arc and hit on contact. The player's Marksman skill scales their damage. Missiles stick in bodies, wood and wooden shields, and glance off stone and metal."
 objectGrabEnabled: Grab and throw items
 objectGrabEnabledDescription: "Pick up small world items, carry them, drop them, or throw them at enemies. In adrenaline, throws knock enemies into ragdoll."
-movementEnabled: Walking, running and sprinting
-movementEnabledDescription: "Dark Messiah speeds. Alt walks; sprint uses the assigned button."
 staminaEnabled: Dark Messiah stamina
 staminaEnabledDescription: "Master switch for Dark Messiah stamina rules below. Turn off to restore pure Morrowind fatigue."
 staminaRegen: Dark Messiah regeneration
@@ -77,14 +75,14 @@ fastAttacksEnabled: Fast attack chains
 fastAttacksEnabledDescription: "Chain attacks with short clicks. Requires Dark Messiah arm animations."
 swapSideAttacks: Swap left/right sidestep attacks
 swapSideAttacksDescription: "Swap left and right sidestep slash directions (Dark Messiah style: left sidestep swings left-to-right, right sidestep swings right-to-left). Applies to 1H weapons, sword and shield, 2H weapons, and spear strafe sweeps."
-warbandDirectionDelay: Free direction after
-warbandDirectionDelayDescription: "After this long without moving the mouse or attacking, the next movement picks the direction, however small. Default 0.7 s."
+warbandStepRate: Walk and sprint step speed
+warbandStepRateDescription: "How fast the feet step when walking or sprinting; travel speed is unchanged. At 80% walking feet stay planted; lower is slower steps with some sliding. Default 50%."
 warbandDirectionSensitivity: Attack direction sensitivity
-warbandDirectionSensitivityDescription: "Higher values pick an attack or block direction from smaller mouse movements. Default 100%."
+warbandDirectionSensitivityDescription: "A quick flick of the view picks the attack or block direction. Higher values need a smaller flick. Default 100%."
 warbandKatanaAnimations: Gekokujo katana animations
 warbandKatanaAnimationsDescription: "Katanas and dai-katanas use the Gekokujo Daimyo Edition animations, if you imported them."
 warbandMovement: Morrowind Warband Movement
-warbandMovementDescription: "Run at no less than Speed 60, sprint with the assigned button, and use Warband-mode stamina and jump values. Replaces Dark Messiah speeds and stamina while on."
+warbandMovementDescription: "Run at no less than Speed 60, sprint with the assigned button (tires three times as fast as running), and use Warband-mode stamina and jump values."
 wallBounceEnabled: Weapon recoil from walls
 wallBounceEnabledDescription: "Weapons recoil after striking scenery."
 npcAiTweaks: NPC AI tweaks

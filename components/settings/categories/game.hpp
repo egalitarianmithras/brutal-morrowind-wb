@@ -103,8 +103,7 @@ namespace Settings
         SettingValue<bool> mBrutalDismemberment{ mIndex, "Game", "brutal dismemberment" };
         SettingValue<bool> mBrutalKickAlwaysRagdoll{ mIndex, "Game", "brutal kick always ragdoll" };
         SettingValue<bool> mWarbandCombat{ mIndex, "Game", "warband combat" };
-        SettingValue<int> mWarbandDirectionDelay{ mIndex, "Game", "warband direction delay",
-            makeClampSanitizerInt(0, 30) };
+        SettingValue<int> mWarbandStepRate{ mIndex, "Game", "warband step rate", makeClampSanitizerInt(40, 100) };
         SettingValue<int> mWarbandAttackSensitivity{ mIndex, "Game", "warband attack sensitivity",
             makeClampSanitizerInt(25, 300) };
         SettingValue<bool> mWarbandKatana{ mIndex, "Game", "warband katana animations" };

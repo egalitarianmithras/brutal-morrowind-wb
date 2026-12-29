@@ -463,6 +463,7 @@ namespace MWRender
         /// Play run groups from other sources than Warband's. Returns whether this changed.
         bool setVanillaRun(bool vanilla);
         bool hasVanillaGroup(std::string_view group) const;
+        bool isWarbandGroup(std::string_view group) const;
         bool setNpcCombatWalking(bool inCombat);
         bool isBrutalWounded() const { return mBrutalWounded; }
 

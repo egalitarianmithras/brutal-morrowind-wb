@@ -47,7 +47,7 @@ local DEFAULTS={
     ragdollWeaponDrop=40,
     dynamicProps=true,
     objectGrabEnabled=true,
-    movementEnabled=true,
+    movementEnabled=false,
     warbandMovement=true,
     staminaEnabled=true,
     staminaRegen=true,
@@ -67,7 +67,7 @@ local DEFAULTS={
     swapSideAttacks=false,
     wallBounceEnabled=true,
     warbandDirectionSensitivity=100,
-    warbandDirectionDelay=7,
+    warbandStepRate=50,
     warbandKatanaAnimations=true,
     npcAiTweaks=true,
     npcStagger=true,
@@ -185,7 +185,7 @@ local function validate(key,value)
         or key=='normalDismembermentChance' or key=='fastAttackDismembermentChance' then
         return math.max(0,math.min(100,math.floor(value)))
     end
-    if key=='warbandDirectionDelay' then return math.max(0,math.min(30,math.floor(value))) end
+    if key=='warbandStepRate' then return math.max(40,math.min(100,math.floor(value))) end
     if key=='warbandDirectionSensitivity' then return math.max(25,math.min(300,math.floor(value))) end
     if key=='superKickSpeed' then return math.max(460,math.min(1000,value)) end
     if key=='adrenalineGainRate' then return math.max(25,math.min(200,math.floor(value))) end
@@ -223,6 +223,8 @@ local function refresh()
     if not changed then return false end
     local mode={}
     for key,value in pairs(values) do mode[key]=value end
+    -- Walking, running and sprinting are Warband Movement's now; Dark Messiah speeds stay off.
+    mode.movementEnabled=false
     -- A mode preference, not the current camera position: both views use the
     -- same component set, without rig/ownership changes during an attack.
     -- Permanent preferences are untouched and return when this mode is disabled.
@@ -243,7 +245,7 @@ local function refresh()
     -- Warband Movement uses Morrowind's stamina and speed rules with its own values, so
     -- Brutal Morrowind's speeds and stamina give way to it.
     if values.warbandMovement then
-        for _,key in ipairs({'movementEnabled','staminaEnabled','staminaRegen','staminaCombat','staminaSprint'}) do
+        for _,key in ipairs({'staminaEnabled','staminaRegen','staminaCombat','staminaSprint'}) do
             mode[key]=false
         end
         mode.staminaVanillaMovement=true

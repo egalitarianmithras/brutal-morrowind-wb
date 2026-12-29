@@ -304,6 +304,56 @@ class Timeline:
             rotation = rotation @ quat_matrix(np.array(self.rotations[name][sample]))
         return point
 
+    def lengthen(self, first, factor):
+        """Make the steps from `first` on longer: each foot swings `factor` times as far to the
+        front and back, the knee bending to suit and the hips dipping where the leg is too short."""
+        poses, ankles = [], {'L': [], 'R': []}
+        for i in range(first, len(self.times)):
+            world = {}
+            for name in self.animated:
+                parent = self.skeleton.parent.get(name)
+                base = world.get(parent, self.skeleton.rotation.get(parent, np.eye(3)))
+                world[name] = base @ quat_matrix(np.array(self.rotations[name][i]))
+            place = self.placer(world)
+            legs = {}
+            for side in 'LR':
+                hip, knee, ankle = (place(f'Bip01 {side} {part}') for part in ('Thigh', 'Calf', 'Foot'))
+                legs[side] = (hip, knee, ankle)
+                ankles[side].append(ankle[1])
+            poses.append((world, legs))
+        middle = {side: (min(ys) + max(ys)) / 2 for side, ys in ankles.items()}
+        targets, dips = [], []
+        for world, legs in poses:
+            dip, wanted = 0.0, {}
+            for side, (hip, knee, ankle) in legs.items():
+                target = ankle.copy()
+                target[1] = middle[side] + factor * (ankle[1] - middle[side])
+                wanted[side] = target
+                reach = 0.995 * (np.linalg.norm(knee - hip) + np.linalg.norm(ankle - knee))
+                line = target - hip
+                flat = min(float(np.hypot(line[0], line[1])), reach)
+                dip = max(dip, -line[2] - float(np.sqrt(reach ** 2 - flat ** 2)))
+            targets.append(wanted)
+            dips.append(dip)
+        # Ease the hips down and up again round the cycle, never less than a leg needs.
+        count = len(dips)
+        widest = np.array([max(dips[(i + j) % (count - 1)] for j in range(-3, 4)) for i in range(count)])
+        eased = np.array([np.mean([widest[(i + j) % (count - 1)] for j in range(-3, 4)]) for i in range(count)])
+        for index, ((world, legs), wanted, dip) in enumerate(zip(poses, targets, eased)):
+            sample = first + index
+            self.root[sample] = self.root[sample] - [0.0, 0.0, dip]
+            place = self.placer(world)
+            for side in 'LR':
+                upper, lower, foot = (f'Bip01 {side} {part}' for part in ('Thigh', 'Calf', 'Foot'))
+                self.reach_limb(world, place, upper, lower, foot, wanted[side] + [0.0, 0.0, dip])
+            for name in self.animated:
+                parent = self.skeleton.parent.get(name)
+                base = world.get(parent, self.skeleton.rotation.get(parent, np.eye(3)))
+                q = matrix_quat(base.T @ world[name])
+                if q @ self.rotations[name][sample] < 0:
+                    q = -q
+                self.rotations[name][sample] = q
+
     def stance_speed(self, first, direction):
         """How fast the planted foot travels backwards in the poses from `first` on."""
         axis = 0 if direction[0] else 1
@@ -377,7 +427,10 @@ class Timeline:
 
     def reach_arm(self, world, place, side, target):
         """Bend an arm until its wrist is at `target`; the hand keeps its own facing."""
-        upper, fore, hand = (f'Bip01 {side} {part}' for part in ('UpperArm', 'Forearm', 'Hand'))
+        self.reach_limb(world, place, *(f'Bip01 {side} {part}' for part in ('UpperArm', 'Forearm', 'Hand')), target)
+
+    def reach_limb(self, world, place, upper, fore, hand, target):
+        """Two-bone reach, keeping the middle joint bent the way it was."""
         shoulder, elbow, wrist = place(upper), place(fore), place(hand)
         first, second = np.linalg.norm(elbow - shoulder), np.linalg.norm(wrist - elbow)
         line = target - shoulder
@@ -443,7 +496,7 @@ class Timeline:
             wrist = place('Bip01 L Hand')
             drop = place('Bip01 Neck')[2] - BOW_GRIP_BELOW_NECK
             drop -= (wrist + world['Bip01 L Hand'] @ self.palm())[2]
-            self.reach_arm(world, place, 'L', wrist + level * np.array([0.0, 0.0, drop]))
+            self.reach_arm(world, place, 'L', wrist + level * (BOW_SHIFT + [0.0, 0.0, drop]))
         if hold <= 0:
             return
         place = self.placer(world)
@@ -481,7 +534,7 @@ class Timeline:
         self.held.append(offset)
 
     def add(self, actions, direction=None, level=False, arms=None, hold=None, pace=None, bow=False,
-            left_only=False, shot=None):
+            left_only=False, shot=None, stride=1.0):
         """Append the named actions back to back; return (start, [duration of each]).
 
         `arms` names an action whose first pose the arms keep throughout; `hold` names a
@@ -579,6 +632,8 @@ class Timeline:
                     self.shoulders[name].append(self.skeleton.node[name].translation + base.T @ self.arm_offset)
             self.times.append(start + t)
             self.root.append(rest + self.scale * (root - centre))
+        if stride != 1.0:
+            self.lengthen(first, stride)
         if direction:
             speed = pace[1] if pace else self.stance_speed(first, direction)
             self.last_pace = (offset, speed)
@@ -676,6 +731,11 @@ class Timeline:
         out.save(path)
 
 
+# The engine shows walking steps more slowly (warbandcombat.hpp walkStrideStretch), so each
+# step is made this much longer than Warband's.
+WALK_STRIDE = 1.25
+# Where the bow and both hands sit, against Warband's aim: clear of the chest, neck and head.
+BOW_SHIFT = np.array([12.0, 0.0, -2.0])
 # How far the dai-katana's hands move in the shouldered stance: right, forward, up.
 SHOULDER_SHIFT = np.array([6.0, 0.0, 0.0])
 # Words in a Warband action's name that mean both hands hold the weapon.
@@ -698,6 +758,10 @@ def loop(timeline, group, start, length):
 
 STANCES = {'': 'stand_man', '1h': 'stand_single', '2c': 'stand_greatsword', '2w': 'stand_staff',
            'ps': 'stand_single', 'kt': 'stand_resting', 'dk': 'stand_shoulder'}
+
+
+def stride_of(gait, way):
+    return WALK_STRIDE if gait == 'walk' and way in ('forward', 'back') else 1.0
 
 
 def movement(timeline, paces, classes=CLASSES):
@@ -724,7 +788,8 @@ def movement(timeline, paces, classes=CLASSES):
                 # A katana steps at the pace of the ordinary blade of its size.
                 like = {'kt': '1h', 'dk': '2c'}.get(suffix)
                 start, (length,) = timeline.add([action], direction, hold='idlehh' if suffix == 'hh' else None,
-                                                pace=paces[f'{gait}{way}{like}'] if like else None)
+                                                pace=paces[f'{gait}{way}{like}'] if like else None,
+                                                stride=stride_of(gait, way))
                 paces[group] = timeline.last_pace
                 loop(timeline, group, start, length)
                 timeline.key(start + length * 0.02, 'soundgen: left')
@@ -941,7 +1006,7 @@ def ranged(timeline, first_person, paces):
                                    ('left', (-1, 0, 0)), ('right', (1, 0, 0))):
                 action = f'{gait}_{"backward" if way == "back" else way}'
                 start, (length,) = timeline.add([action], direction, arms=stance, bow=True, left_only=True,
-                                                pace=paces[f'{gait}{way}'])
+                                                pace=paces[f'{gait}{way}'], stride=stride_of(gait, way))
                 loop(timeline, f'{gait}{way}bow', start, length)
                 timeline.key(start + length * 0.02, 'soundgen: left')
                 timeline.key(start + length * 0.52, 'soundgen: right')

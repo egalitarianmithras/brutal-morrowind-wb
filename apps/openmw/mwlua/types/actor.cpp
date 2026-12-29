@@ -580,11 +580,11 @@ namespace MWLua
             context.mLuaManager->addAction(
                 [percentage] { Settings::game().mBrutalGroundFinisherHealth.set(percentage); });
         };
-        actor["setWarbandDirectionDelay"] = [context](const SelfObject& self, int tenths) {
+        actor["setWarbandStepRate"] = [context](const SelfObject& self, int percentage) {
             const auto ptr = self.ptr();
             if (ptr != MWMechanics::getPlayer())
                 return;
-            context.mLuaManager->addAction([tenths] { Settings::game().mWarbandDirectionDelay.set(tenths); });
+            context.mLuaManager->addAction([percentage] { Settings::game().mWarbandStepRate.set(percentage); });
         };
         actor["setWarbandAttackSensitivity"] = [context](const SelfObject& self, int percentage) {
             if (self.ptr() != MWMechanics::getPlayer())

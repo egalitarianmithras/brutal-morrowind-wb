@@ -1,6 +1,7 @@
 #ifndef GAME_MWMECHANICS_WARBANDCOMBAT_H
 #define GAME_MWMECHANICS_WARBANDCOMBAT_H
 
+#include <algorithm>
 #include <cmath>
 #include <string>
 #include <string_view>
@@ -48,6 +49,10 @@ namespace MWMechanics::Warband
     constexpr float sprintSpeedBonus = 100.f;
     // NPCs sprint to close a gap to their opponent wider than this.
     constexpr float npcSprintDistance = 600.f;
+    // Sprinting tires this many times as fast as running.
+    constexpr float sprintFatigueFactor = 3.f;
+    // The importer lengthens Warband's walking stride by this much (convert.py WALK_STRIDE).
+    constexpr float walkStrideStretch = 1.25f;
 
     // Spears and staves, which Warband lets a fighter pair with a shield.
     inline bool polearm(int weaponType)
@@ -60,40 +65,48 @@ namespace MWMechanics::Warband
         return (getWeaponType(weaponType)->mFlags & ESM::WeaponType::TwoHanded) && !(enabled() && polearm(weaponType));
     }
 
-    // Recent look movement (radians) needed to choose a direction, and how far the other axis
-    // must lead before a swing turns from vertical to horizontal or back.
-    // 100% sensitivity is this; the owner settled on it in play.
-    constexpr float lookThreshold = 0.025f / 0.75f;
+    // Attack and block directions come from the view moving like a gamepad stick: it is pushed by
+    // the mouse and springs back to the middle, so only a quick or strong flick reaches far enough
+    // to choose a direction. Slow looking around leaves the direction alone.
+    constexpr float flickThreshold = 0.07f; // radians, at 100% sensitivity
+    constexpr float stickReturn = 0.07f; // seconds
+    // How far the other axis must lead before a swing turns from vertical to horizontal or back.
     constexpr float axisLead = 1.35f;
 
-    // yaw > 0 is looking right, pitch > 0 is looking down. A still or barely
-    // moving view keeps the previous direction.
-    inline Direction directionFromLook(float yaw, float pitch, Direction previous)
+    struct LookStick
     {
-        const float sensitivity = Settings::game().mWarbandAttackSensitivity / 100.f;
-        if (std::hypot(yaw, pitch) * sensitivity < lookThreshold)
-            return previous;
-        const bool wasVertical = previous == Up || previous == Down;
-        const bool horizontal = wasVertical ? std::abs(yaw) > std::abs(pitch) * axisLead
-                                            : std::abs(yaw) * axisLead > std::abs(pitch);
-        if (horizontal)
-            return yaw > 0.f ? Right : Left;
-        return pitch < 0.f ? Up : Down;
-    }
+        float mYaw = 0.f; // > 0 is right
+        float mPitch = 0.f; // > 0 is down
 
-    // Enough movement to pick a direction when none is held: a quarter of the usual.
-    inline bool movedSlightly(float yaw, float pitch)
-    {
-        const float sensitivity = Settings::game().mWarbandAttackSensitivity / 100.f;
-        return std::hypot(yaw, pitch) * sensitivity >= lookThreshold / 4;
-    }
-
-    inline Direction dominantDirection(float yaw, float pitch)
-    {
-        if (std::abs(yaw) > std::abs(pitch))
-            return yaw > 0.f ? Right : Left;
-        return pitch < 0.f ? Up : Down;
-    }
+        Direction update(float yaw, float pitch, float duration, Direction previous)
+        {
+            const float sensitivity = Settings::game().mWarbandAttackSensitivity / 100.f;
+            const float threshold = flickThreshold / sensitivity;
+            const float decay = std::exp(-std::max(duration, 0.f) / stickReturn);
+            mYaw *= decay;
+            mPitch *= decay;
+            // A flick back the other way starts from the middle, so it answers at once.
+            if (mYaw * yaw + mPitch * pitch < 0.f && std::hypot(yaw, pitch) > threshold / 4)
+                mYaw = mPitch = 0.f;
+            mYaw += yaw;
+            mPitch += pitch;
+            const float length = std::hypot(mYaw, mPitch);
+            if (length < threshold)
+                return previous;
+            const float rim = threshold * 1.5f;
+            if (length > rim)
+            {
+                mYaw *= rim / length;
+                mPitch *= rim / length;
+            }
+            const bool wasVertical = previous == Up || previous == Down;
+            const bool horizontal = wasVertical ? std::abs(mYaw) > std::abs(mPitch) * axisLead
+                                                : std::abs(mYaw) * axisLead > std::abs(mPitch);
+            if (horizontal)
+                return mYaw > 0.f ? Right : Left;
+            return mPitch < 0.f ? Up : Down;
+        }
+    };
 
     // The block that stops an attack.
     inline Direction counter(Direction attack)

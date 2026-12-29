@@ -3220,9 +3220,14 @@ namespace MWMechanics
         const auto& position = mPtr.getRefData().getPosition();
         const osg::Quat orient = osg::Quat(position.rot[0], osg::Vec3f(-1, 0, 0))
             * osg::Quat(position.rot[2], osg::Vec3f(0, 0, -1));
-        // From beside the head, on the throwing arm's side.
-        const osg::Vec3f origin
-            = world->getActorHeadTransform(mPtr).getTrans() + orient * osg::Vec3f(12.f, 40.f, -8.f);
+        // It leaves from where the throwing hand holds it as it disappears.
+        osg::Vec3f origin = world->getActorHeadTransform(mPtr).getTrans() + orient * osg::Vec3f(12.f, 20.f, -8.f);
+        if (const osg::Node* hand = mAnimation->getNode("Weapon Bone"))
+        {
+            const osg::NodePathList paths = hand->getParentalNodePaths();
+            if (!paths.empty())
+                origin = osg::computeLocalToWorld(paths.front()).getTrans();
+        }
 
         applyFatigueLoss(mPtr, spear, 1.f, false);
         world->launchProjectile(mPtr, spear, origin, orient, spear, getProjectileLaunchSpeed(true, 1.f), 1.f);
@@ -4370,47 +4375,8 @@ namespace MWMechanics
         if (mPtr == getPlayer() && Warband::enabled())
         {
             const auto& look = cls.getMovementSettings(mPtr).mRotation;
-            const float decay = std::exp(-std::max(duration, 0.f) / 0.15f);
-            mWarbandLookYaw = mWarbandLookYaw * decay + look[2];
-            mWarbandLookPitch = mWarbandLookPitch * decay + look[0];
-            // Once an attack is let go, no direction is held any more: the next slight
-            // movement picks one, and only then does changing it take the set sensitivity.
-            const bool released = mUpperBodyState == UpperBodyState::AttackRelease;
-            if (released && !mWarbandReleased)
-            {
-                mWarbandLookYaw = mWarbandLookPitch = 0.f;
-                mWarbandLookFresh = true;
-            }
-            mWarbandReleased = released;
-            const auto& lookStats = cls.getCreatureStats(mPtr);
-            const float delay = Settings::game().mWarbandDirectionDelay / 10.f;
-            if (lookStats.getAttackingOrSpell() || lookStats.mBrutalBlockRequested
-                || mUpperBodyState > UpperBodyState::WeaponEquipped)
-                mWarbandQuiet = 0.f;
-            else if (std::hypot(look[2], look[0]) > 0.0001f)
-            {
-                if (delay > 0.f && mWarbandQuiet >= delay)
-                {
-                    mWarbandLookYaw = look[2];
-                    mWarbandLookPitch = look[0];
-                    mWarbandLookFresh = mWarbandAnyMove = true;
-                }
-                mWarbandQuiet = 0.f;
-            }
-            else
-                mWarbandQuiet += duration;
-            // After the quiet any real movement counts; a single count of mouse jitter does not.
-            const bool slight = mWarbandLookFresh
-                && (mWarbandAnyMove ? std::hypot(mWarbandLookYaw, mWarbandLookPitch) >= 0.003f
-                                    : Warband::movedSlightly(mWarbandLookYaw, mWarbandLookPitch));
-            if (slight)
-            {
-                mWarbandLookFresh = mWarbandAnyMove = false;
-                mWarbandLookDir = Warband::dominantDirection(mWarbandLookYaw, mWarbandLookPitch);
-            }
-            else if (!mWarbandLookFresh)
-                mWarbandLookDir = Warband::directionFromLook(
-                    mWarbandLookYaw, mWarbandLookPitch, static_cast<Warband::Direction>(mWarbandLookDir));
+            mWarbandLookDir = mWarbandStick.update(
+                look[2], look[0], duration, static_cast<Warband::Direction>(mWarbandLookDir));
             cls.getCreatureStats(mPtr).mWarbandLookDir = mWarbandLookDir;
         }
         // Paralysis can skip weapon updates, and teleport's flag is cleared
@@ -4895,7 +4861,8 @@ namespace MWMechanics
                                     fatigueLoss = fFatigueSwimRunBase + encumbrance * fFatigueSwimRunMult;
                             }
                             else if (isrunning)
-                                fatigueLoss = fFatigueRunBase + encumbrance * fFatigueRunMult;
+                                fatigueLoss = (fFatigueRunBase + encumbrance * fFatigueRunMult)
+                                    * (stats.mWarbandSprinting ? Warband::sprintFatigueFactor : 1.f);
                         }
                     }
                     fatigueLoss *= duration;
@@ -5192,11 +5159,21 @@ namespace MWMechanics
                 sprintReset.reset();
                 updateBrutalNpcAction();
                 updateBrutalShieldBlock();
-                // As in Warband, a raised shield tilts with the view, so it can cover head or legs.
-                if (Warband::enabled() && mAnimation
-                    && mPtr.getClass().getCreatureStats(mPtr).mBrutalBlockRaised
-                    && (mWarbandGuardGroup == "warbandshield" || mBrutalNpcGuardGroup == "warbandshield"))
-                    mAnimation->setPitchFactor(1.f);
+                // As in Warband, attacks and a raised shield tilt with the view, up or down.
+                if (Warband::enabled() && mAnimation)
+                {
+                    const bool shield = mPtr.getClass().getCreatureStats(mPtr).mBrutalBlockRaised
+                        && (mWarbandGuardGroup == "warbandshield" || mBrutalNpcGuardGroup == "warbandshield");
+                    const int weapclass = getWeaponType(mWeaponType)->mWeaponClass;
+                    const bool swinging = mUpperBodyState > UpperBodyState::WeaponEquipped
+                        && mWeaponType != ESM::Weapon::Spell && weapclass == ESM::WeaponType::Melee;
+                    const float target = shield || swinging || mAnimation->isPlaying("warbandthrow") ? 1.f : 0.f;
+                    const float step = std::max(duration, 0.f) * 6.f;
+                    mWarbandTilt += std::clamp(target - mWarbandTilt, -step, step);
+                    // Bows and thrown weapons keep their own tilt.
+                    if (mWarbandTilt > 0.f && (weapclass == ESM::WeaponType::Melee || target > 0.f))
+                        mAnimation->setPitchFactor(mWarbandTilt);
+                }
                 updateIdleStormState(inwater);
             }
 
@@ -5217,10 +5194,23 @@ namespace MWMechanics
                     // Vanilla caps the played animation speed.
                     const float maxSpeedMult = 10.f;
                     const float speedMult = speed / mMovementAnimSpeed;
-                    mAnimation->adjustSpeedMult(mCurrentMovement, std::min(maxSpeedMult, speedMult));
+                    // Slower steps for Warband's walk and for sprinting.
+                    float stepRate = 1.f;
+                    const float share = Settings::game().mWarbandStepRate / 100.f;
+                    if (Warband::enabled() && mCurrentMovement.starts_with("walk")
+                        && mAnimation->isWarbandGroup(mCurrentMovement))
+                    {
+                        const bool stretched = mCurrentMovement.starts_with("walkforward")
+                            || mCurrentMovement.starts_with("walkback");
+                        stepRate = stretched ? std::min(1.f, share * Warband::walkStrideStretch) : share;
+                    }
+                    else if (Warband::movement() && mBrutalSprinting && mCurrentMovement.starts_with("run"))
+                        stepRate = share;
+                    const float played = std::min(maxSpeedMult, speedMult * stepRate);
+                    mAnimation->adjustSpeedMult(mCurrentMovement, played);
                     // Make sure the actual speed is the "expected" speed even though the animation is slower
-                    if (isMovementAnimationControlled())
-                        scale *= std::max(1.f, speedMult / maxSpeedMult);
+                    if (isMovementAnimationControlled() && played > 0.f)
+                        scale *= std::max(1.f, speedMult / played);
                 }
             }
 

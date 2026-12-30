@@ -1185,8 +1185,8 @@ namespace MWMechanics
 
         MWMechanics::CreatureStats& blockerStats = blocker.getClass().getCreatureStats(blocker);
 
-        if (!meshContact && (blockerStats.getKnockedDown() // Used for both knockout or knockdown
-            || blockerStats.getHitRecovery() || blockerStats.isParalyzed()))
+        if (blockerStats.getKnockedDown() // Used for both knockout or knockdown
+            || blockerStats.getHitRecovery() || blockerStats.isParalyzed())
             return false;
 
         if (!MWBase::Environment::get().getMechanicsManager()->isReadyToBlock(blocker))
@@ -1417,8 +1417,8 @@ namespace MWMechanics
 
         blockerStats.mBrutalPerfectShieldBlock = false;
 
-        if (blockerStats.getKnockedDown() // Used for both knockout or knockdown
-            || blockerStats.getHitRecovery() || blockerStats.isParalyzed())
+        if (!meshContact && (blockerStats.getKnockedDown() // Used for both knockout or knockdown
+            || blockerStats.getHitRecovery() || blockerStats.isParalyzed()))
             return false;
 
         const bool activeBlock = playerGuard || npcGuard;

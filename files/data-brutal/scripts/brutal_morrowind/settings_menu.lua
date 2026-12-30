@@ -86,18 +86,19 @@ local options={setting('enabled','checkbox'),setting('allowThirdPerson','checkbo
     setting('warbandSoundVolume','warbandSlider',{min=0,max=300,step=5}),
     setting('warbandKatanaAnimations','checkbox'),
     setting('warbandMovement','checkbox'),
+    setting('guaranteedHits','checkbox'),
+    setting('brokenEquipment','checkbox'),
 }
 for _,key in ipairs({
-    'firstPersonBody','firstPersonIdleHands','firstPersonAnimations','cameraMotionMovement','dualWieldEnabled','npcAnimations','guaranteedHits','meleeGeometry',
+    'firstPersonBody','firstPersonIdleHands','firstPersonAnimations','cameraMotionMovement','dualWieldEnabled','npcAnimations','meleeGeometry',
     'ragdollEnabled','ragdollWeaponDrop','deathSceneEnabled','dynamicProps','objectGrabEnabled',
     'kickEnabled','kickAlwaysRagdoll','slideEnabled','activeBlockEnabled','shieldBashEnabled','parryEnabled',
     'clinchEnabled','attackCombosEnabled','fastAttacksEnabled','swapSideAttacks','wallBounceEnabled','npcAiTweaks','npcStagger','woundedNpcs','npcFlee','npcWeaponPickup','hitRecovery',
     'groundFinisherEnabled','backstabEnabled','groundFinisherHealth',
-    'dismemberment','normalDismembermentChance','fastAttackDismembermentChance','corpseDismemberment','damageFlash','lowHealthVignette','bloodEffects','sparkEffects',
+    'dismemberment','corpseDismemberment','damageFlash','lowHealthVignette','bloodEffects','sparkEffects',
     'bloodDecals','weaponBlood','worldBlood','combatSounds','heroVoice','deathVoiceInterrupt','slideFxEnabled','clinchFxEnabled',
 }) do
-    if key=='ragdollWeaponDrop' or key=='groundFinisherHealth'
-        or key=='normalDismembermentChance' or key=='fastAttackDismembermentChance' then
+    if key=='ragdollWeaponDrop' or key=='groundFinisherHealth' then
         options[#options+1]=setting(key,'number',{integer=true,min=0,max=100})
     else
         options[#options+1]=setting(key,type(D[key])=='string' and 'select' or 'checkbox',

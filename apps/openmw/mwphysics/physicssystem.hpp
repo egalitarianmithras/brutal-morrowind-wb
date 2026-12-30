@@ -280,6 +280,8 @@ namespace MWPhysics
         std::vector<std::pair<osg::Vec3f, osg::Vec3f>> getDynamicPropPromotionBoxes(float dt) const;
         bool promoteSleepingProp(const MWWorld::Ptr& ptr);
         bool wakeDynamicProp(const MWWorld::Ptr& ptr);
+        /// Set a loose item moving. False if it has no body that can move.
+        bool launchDynamicProp(const MWWorld::Ptr& ptr, const osg::Vec3f& linear, const osg::Vec3f& angular);
         std::pair<MWWorld::Ptr, unsigned> findDetachedGrabFragment(const MWWorld::Ptr& player,
             const osg::Vec3f& from, const osg::Vec3f& to) const;
         bool holdObject(const MWWorld::Ptr& ptr, const MWWorld::Ptr& holder, HeldObjectInfo* info = nullptr,

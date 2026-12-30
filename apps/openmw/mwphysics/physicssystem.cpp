@@ -3387,6 +3387,23 @@ namespace MWPhysics
         return true;
     }
 
+    bool PhysicsSystem::launchDynamicProp(
+        const MWWorld::Ptr& ptr, const osg::Vec3f& linear, const osg::Vec3f& angular)
+    {
+        if (!wakeDynamicProp(ptr))
+            return false;
+        try
+        {
+            mTaskScheduler->setReleasedObjectMotion(mObjects.find(ptr.mRef)->second, linear, angular, {});
+        }
+        catch (const std::exception& error)
+        {
+            Log(Debug::Warning) << "Could not launch " << ptr.getCellRef().getRefId() << ": " << error.what();
+            return false;
+        }
+        return true;
+    }
+
     std::pair<MWWorld::Ptr, unsigned> PhysicsSystem::findDetachedGrabFragment(
         const MWWorld::Ptr& player, const osg::Vec3f& from, const osg::Vec3f& to) const
     {

@@ -4453,6 +4453,137 @@ namespace MWMechanics
         }
     }
 
+    void CharacterController::dropBrokenEquipment()
+    {
+        if (!Settings::game().mBrutalEnabled || !Settings::game().mBrutalRagdoll
+            || !Settings::game().mWarbandBrokenEquipment || !mPtr.getClass().hasInventoryStore(mPtr))
+        {
+            mWarbandWorn.clear();
+            return;
+        }
+        const auto condition = [](const MWWorld::Ptr& item) {
+            return item.getType() == ESM::Armor::sRecordId
+                    || (item.getType() == ESM::Weapon::sRecordId && item.getClass().hasItemHealth(item))
+                ? item.getClass().getItemHealth(item)
+                : -1;
+        };
+        MWWorld::InventoryStore& inventory = mPtr.getClass().getInventoryStore(mPtr);
+
+        // Whatever was worn whole last frame and is now worn out, wherever the game has put it.
+        std::vector<MWWorld::Ptr> broken;
+        if (!mWarbandWorn.empty())
+            for (auto it = inventory.begin(); it != inventory.end(); ++it)
+                if (std::find(mWarbandWorn.begin(), mWarbandWorn.end(), it->mRef) != mWarbandWorn.end()
+                    && condition(*it) == 0
+                    && !MWBase::Environment::get().getMechanicsManager()->isBoundItem(*it))
+                    broken.push_back(*it);
+
+        mWarbandWorn.clear();
+        for (int slot = 0; slot < MWWorld::InventoryStore::Slots; ++slot)
+        {
+            const auto worn = inventory.getSlot(slot);
+            if (worn != inventory.end() && condition(*worn) > 0)
+                mWarbandWorn.push_back(worn->mRef);
+        }
+
+        MWBase::World* world = MWBase::Environment::get().getWorld();
+        const MWRender::Animation* animation = world->getAnimation(mPtr);
+        for (const MWWorld::Ptr& item : broken)
+        {
+            // Where on the body it sat.
+            std::string_view bone = "Bip01 Spine2";
+            if (item.getType() == ESM::Weapon::sRecordId)
+                bone = "Bip01 R Hand";
+            else
+                switch (item.get<ESM::Armor>()->mBase->mData.mType)
+                {
+                    case ESM::Armor::Helmet:
+                        bone = "Bip01 Head";
+                        break;
+                    case ESM::Armor::Shield:
+                    case ESM::Armor::LGauntlet:
+                    case ESM::Armor::LBracer:
+                        bone = "Bip01 L Hand";
+                        break;
+                    case ESM::Armor::RGauntlet:
+                    case ESM::Armor::RBracer:
+                        bone = "Bip01 R Hand";
+                        break;
+                    case ESM::Armor::LPauldron:
+                        bone = "Bip01 L UpperArm";
+                        break;
+                    case ESM::Armor::RPauldron:
+                        bone = "Bip01 R UpperArm";
+                        break;
+                    case ESM::Armor::Greaves:
+                        bone = "Bip01 Pelvis";
+                        break;
+                    case ESM::Armor::Boots:
+                        bone = "Bip01 L Calf";
+                        break;
+                    default:
+                        break;
+                }
+            const osg::Vec3f feet = mPtr.getRefData().getPosition().asVec3();
+            osg::Vec3f position = feet + osg::Vec3f(0.f, 0.f, world->getHalfExtents(mPtr).z());
+            if (animation)
+                if (const auto matrix = animation->getBoneWorldMatrix(bone))
+                    position = matrix->getTrans();
+
+            // Thrown clear, away from the body's middle and a little up.
+            osg::Vec3f away(position.x() - feet.x(), position.y() - feet.y(), 0.f);
+            if (away.length() < 4.f)
+            {
+                const float angle = Misc::Rng::rollClosedProbability(world->getPrng()) * 2.f * osg::PIf;
+                away.set(std::cos(angle), std::sin(angle), 0.f);
+            }
+            away.normalize();
+            position += away * 12.f;
+            world->dropBrokenEquipment(mPtr, item, position, away * 130.f + osg::Vec3f(0.f, 0.f, 150.f));
+        }
+    }
+
+    bool CharacterController::aimWarbandShield(float duration)
+    {
+        const float low = mAnimation->getTextKeyTime("warbandshield: aim down");
+        const float levelStart = mAnimation->getTextKeyTime("warbandshield: aim level low");
+        const float levelStop = mAnimation->getTextKeyTime("warbandshield: aim level high");
+        const float high = mAnimation->getTextKeyTime("warbandshield: aim up");
+        if (low < 0.f || levelStart < 0.f || levelStop < 0.f || high < 0.f)
+            return false;
+
+        MWBase::World* world = MWBase::Environment::get().getWorld();
+        const bool player = mPtr == getPlayer();
+        float pitch = 0.f;
+        if (player)
+        {
+            // The first-person arms already turn with the camera.
+            if (!world->isFirstPerson())
+                pitch = -mPtr.getRefData().getPosition().rot[0];
+        }
+        else
+        {
+            MWWorld::Ptr enemy;
+            if (mPtr.getClass().getCreatureStats(mPtr).getAiSequence().getCombatTarget(enemy) && !enemy.isEmpty())
+            {
+                const osg::Vec3f own = mPtr.getRefData().getPosition().asVec3()
+                    + osg::Vec3f(0.f, 0.f, world->getHalfExtents(mPtr).z() * 1.5f);
+                const osg::Vec3f theirs = enemy.getRefData().getPosition().asVec3()
+                    + osg::Vec3f(0.f, 0.f, world->getHalfExtents(enemy).z() * 1.5f);
+                const osg::Vec3f way = theirs - own;
+                pitch = std::atan2(way.z(), std::hypot(way.x(), way.y()));
+            }
+        }
+        // Mount & Blade blends fully to the low or high pose at about 55 degrees.
+        const float wanted = std::clamp(pitch * 1.05f, -1.f, 1.f);
+        mWarbandShieldAim += (wanted - mWarbandShieldAim) * std::min(1.f, std::max(duration, 0.f) * 8.f);
+        const float time = mWarbandShieldAim >= 0.f
+            ? levelStop + (high - levelStop) * mWarbandShieldAim
+            : levelStart + (levelStart - low) * mWarbandShieldAim;
+        mAnimation->setGroupTime("warbandshield", time);
+        return true;
+    }
+
     void CharacterController::update(float duration)
     {
         if (!mAnimation)
@@ -4632,6 +4763,9 @@ namespace MWMechanics
             updateBrutalSlide(duration);
         }
 
+        if (cls.isActor())
+            dropBrokenEquipment();
+
         if (!cls.isActor())
             updateAnimQueue();
         else if (!cls.getCreatureStats(mPtr).isDead())
@@ -4647,10 +4781,23 @@ namespace MWMechanics
                 sneak = false;
             if (isPlayer && cls.getCreatureStats(mPtr).mBrutalSlideBlocked)
                 sneak = true;
-            // Under Warband Movement the player only walks backwards, straight or at an angle.
-            if (isPlayer && Warband::movement() && !flying && !inwater
-                && cls.getMovementSettings(mPtr).mPosition[1] < -0.01f)
-                cls.getCreatureStats(mPtr).setMovementFlag(CreatureStats::Flag_Run, false);
+            // Under Warband Movement everyone only walks backwards, straight or at an angle.
+            {
+                CreatureStats& moving = cls.getCreatureStats(mPtr);
+                const bool backing = Warband::movement() && !flying && !inwater
+                    && cls.getMovementSettings(mPtr).mPosition[1] < -0.01f;
+                if (backing && moving.getMovementFlag(CreatureStats::Flag_Run))
+                {
+                    moving.setMovementFlag(CreatureStats::Flag_Run, false);
+                    mWarbandHeldRun = !isPlayer;
+                }
+                else if (!backing && mWarbandHeldRun)
+                {
+                    // Not every AI package asks to run again by itself.
+                    moving.setMovementFlag(CreatureStats::Flag_Run, true);
+                    mWarbandHeldRun = false;
+                }
+            }
             bool isrunning = cls.getCreatureStats(mPtr).getStance(MWMechanics::CreatureStats::Stance_Run) && !flying;
             CreatureStats& stats = cls.getCreatureStats(mPtr);
             // A Lua-selected Dark Messiah gait replaces Morrowind's run stance.
@@ -5288,9 +5435,13 @@ namespace MWMechanics
                     const bool shield = mPtr.getClass().getCreatureStats(mPtr).mBrutalBlockRaised
                         && (mWarbandGuardGroup == "warbandshield" || mBrutalNpcGuardGroup == "warbandshield");
                     const int weapclass = getWeaponType(mWeaponType)->mWeaponClass;
+                    const bool aimed = shield && aimWarbandShield(duration);
+                    if (!shield)
+                        mWarbandShieldAim = 0.f;
                     const bool swinging = mUpperBodyState > UpperBodyState::WeaponEquipped
                         && mWeaponType != ESM::Weapon::Spell && weapclass == ESM::WeaponType::Melee;
-                    const float target = shield || swinging || mAnimation->isPlaying("warbandthrow") ? 1.f : 0.f;
+                    const float target
+                        = (shield && !aimed) || swinging || mAnimation->isPlaying("warbandthrow") ? 1.f : 0.f;
                     const float step = std::max(duration, 0.f) * 6.f;
                     mWarbandTilt += std::clamp(target - mWarbandTilt, -step, step);
                     // Bows and thrown weapons keep their own tilt.

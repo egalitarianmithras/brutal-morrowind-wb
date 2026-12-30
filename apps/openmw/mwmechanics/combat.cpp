@@ -41,6 +41,7 @@
 #include "../mwphysics/raycasting.hpp"
 #include "../mwrender/animation.hpp"
 #include "../mwrender/npcanimation.hpp"
+#include "../mwrender/npcguardik.hpp"
 
 #include "../mwworld/cellstore.hpp"
 #include "../mwworld/class.hpp"
@@ -1184,8 +1185,8 @@ namespace MWMechanics
 
         MWMechanics::CreatureStats& blockerStats = blocker.getClass().getCreatureStats(blocker);
 
-        if (blockerStats.getKnockedDown() // Used for both knockout or knockdown
-            || blockerStats.getHitRecovery() || blockerStats.isParalyzed())
+        if (!meshContact && (blockerStats.getKnockedDown() // Used for both knockout or knockdown
+            || blockerStats.getHitRecovery() || blockerStats.isParalyzed()))
             return false;
 
         if (!MWBase::Environment::get().getMechanicsManager()->isReadyToBlock(blocker))
@@ -1393,10 +1394,16 @@ namespace MWMechanics
                 && Warband::occupiesBothHands(right->get<ESM::Weapon>()->mBase->mData.mType);
             carriesShield = left != inventory.end() && left->getType() == ESM::Armor::sRecordId && !handsOccupied;
         }
+        // A weapon swept through its targets is stopped by the shield it touches, raised or not,
+        // and by nothing else that a shield does.
+        const bool meshContact = Warband::enabled() && carriesShield && !attacker.isEmpty()
+            && attacker.getClass().getCreatureStats(attacker).mWarbandBladeResolving;
+        if (meshContact && contactPart != ESM::PRT_Shield)
+            return false;
         const bool blockAttackBrace = adaptiveNpc && blockerStats.mBrutalBlockAttackBracing && carriesShield;
-        const bool npcGuard = adaptiveNpc
+        const bool npcGuard = !meshContact && adaptiveNpc
             && ((blockerStats.mBrutalNpcGuardRequested && blockerStats.mBrutalBlockRaised) || blockAttackBrace);
-        const bool playerGuard = blocker == getPlayer()
+        const bool playerGuard = !meshContact && blocker == getPlayer()
             && (Warband::enabled() || Settings::game().mPlayerActiveShieldBlock
                 || (!carriesShield && Settings::game().mDarkMessiahSwordParry));
         if (!playerGuard && !npcGuard && !Settings::game().mBrutalMeleeGeometry)
@@ -1418,10 +1425,12 @@ namespace MWMechanics
         if (activeBlock && !blockerStats.mBrutalBlockRaised && !blockAttackBrace)
             return false;
 
-        if (!npcGuard && !MWBase::Environment::get().getMechanicsManager()->isReadyToBlock(blocker))
+        if (!meshContact && !npcGuard
+            && !MWBase::Environment::get().getMechanicsManager()->isReadyToBlock(blocker))
             return false;
 
-        if (adaptiveNpc && MWBase::Environment::get().getWorld()->getTimeManager()->getSimulationTime()
+        if (!meshContact && adaptiveNpc
+            && MWBase::Environment::get().getWorld()->getTimeManager()->getSimulationTime()
                 < blockerStats.mBrutalGuardBrokenUntil)
             return false;
         if (activeBlock)
@@ -1916,16 +1925,28 @@ namespace MWMechanics
                 && now >= stats.mBrutalGuardBrokenUntil;
         }
 
+        // A Warband shield is solid to missiles whether or not it is raised.
+        bool hasSolidShield(const MWWorld::Ptr& blocker)
+        {
+            if (!Warband::enabled() || !blocker.getClass().isActor() || !blocker.getClass().hasInventoryStore(blocker))
+                return false;
+            const auto& stats = blocker.getClass().getCreatureStats(blocker);
+            const auto& inventory = blocker.getClass().getInventoryStore(blocker);
+            const auto shield = inventory.getSlot(MWWorld::InventoryStore::Slot_CarriedLeft);
+            return !stats.isDead() && shield != inventory.end() && shield->getType() == ESM::Armor::sRecordId;
+        }
+
         ProjectileOutcome blockProjectile(const MWWorld::Ptr& attacker, const MWWorld::Ptr& blocker,
             const MWWorld::Ptr& projectile, float damage,
             const std::pair<osg::Vec3f, osg::Vec3f>* flight, bool shieldHit)
         {
             constexpr ProjectileOutcome unblocked = ProjectileOutcome::Body;
-            if (attacker.isEmpty() || !canBlockProjectile(blocker))
+            const bool solid = shieldHit && hasSolidShield(blocker);
+            if (attacker.isEmpty() || (!solid && !canBlockProjectile(blocker)))
                 return unblocked;
             const bool frontal = flight ? isInFrontalGuard(blocker, flight->first - flight->second)
                                         : isInFrontalGuard(attacker, blocker);
-            if (!frontal)
+            if (!solid && !frontal)
                 return unblocked;
             auto& stats = blocker.getClass().getCreatureStats(blocker);
             const bool player = blocker == getPlayer();
@@ -2004,6 +2025,8 @@ namespace MWMechanics
 
     bool canInterceptProjectileWithShield(const MWWorld::Ptr& blocker)
     {
+        if (hasSolidShield(blocker))
+            return true;
         if (!canBlockProjectile(blocker) || isBrutalClinchProtected(blocker)
             || blocker.getClass().getCreatureStats(blocker).mBrutalParry)
             return false;
@@ -2897,7 +2920,16 @@ namespace MWMechanics
         };
         const std::array<MWWorld::Ptr, 1> self{ actor };
 
-        const auto strike = [&](const osg::Vec3f& from, const osg::Vec3f& to) -> std::optional<BladeContact> {
+        // The shields the targets carry, as their meshes stand this frame.
+        std::vector<std::pair<MWWorld::Ptr, std::vector<std::array<osg::Vec3f, 3>>>> shields;
+        for (const MWWorld::Ptr& target : targets)
+        {
+            const auto* animation = dynamic_cast<const MWRender::NpcAnimation*>(world->getAnimation(target));
+            if (animation && hasSolidShield(target))
+                shields.emplace_back(target, animation->getProjectileShieldTriangles());
+        }
+
+        const auto strikeBody = [&](const osg::Vec3f& from, const osg::Vec3f& to) -> std::optional<BladeContact> {
             for (const MWWorld::Ptr& target : targets)
             {
                 if (target != getPlayer())
@@ -2921,6 +2953,27 @@ namespace MWMechanics
                 && uncovered(ray.mHitPos, ray.mHitObject))
                 return BladeContact{ ray.mHitObject, ray.mHitPos, ray.mHitPart };
             return std::nullopt;
+        };
+        // A shield counts when the weapon reaches it before anyone's body.
+        const auto strike = [&](const osg::Vec3f& from, const osg::Vec3f& to) -> std::optional<BladeContact> {
+            float nearest = 2.f;
+            MWWorld::Ptr holder;
+            for (const auto& [target, triangles] : shields)
+                for (const auto& triangle : triangles)
+                    if (const auto fraction = MWRender::NpcGuardIk::segmentTriangleHit(from, to, triangle);
+                        fraction && *fraction < nearest)
+                    {
+                        nearest = *fraction;
+                        holder = target;
+                    }
+            if (holder.isEmpty())
+                return strikeBody(from, to);
+            const osg::Vec3f point = from + (to - from) * nearest;
+            if (auto body = strikeBody(from, point))
+                return body;
+            if (!uncovered(point, holder))
+                return std::nullopt;
+            return BladeContact{ holder, point, ESM::PRT_Shield };
         };
 
         // Fill in between frames, so that a fast swing cannot pass through anyone.

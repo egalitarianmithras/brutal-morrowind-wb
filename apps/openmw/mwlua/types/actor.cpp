@@ -564,7 +564,8 @@ namespace MWLua
                 {"sparkEffects", g.mBrutalSparkEffects}, {"kickAlwaysRagdoll", g.mBrutalKickAlwaysRagdoll},
                 {"swapSideAttacks", g.mBrutalSwapSideAttacks},
                 {"objectGrab", g.mBrutalObjectGrab}, {"warbandKatana", g.mWarbandKatana},
-                {"warbandMovement", g.mWarbandMovement}
+                {"warbandMovement", g.mWarbandMovement},
+                {"brokenEquipment", g.mWarbandBrokenEquipment}
             };
         };
         actor["setBrutalRagdollWeaponDrop"] = [context](const SelfObject& self, float chance) {
@@ -709,6 +710,7 @@ namespace MWLua
                 g.mBrutalWallBounce.set(on("wallBounce"));
                 g.mWarbandKatana.set(on("warbandKatana"));
                 g.mWarbandMovement.set(on("warbandMovement"));
+                g.mWarbandBrokenEquipment.set(on("brokenEquipment"));
                 g.mBrutalControlsEnabled.set(on("controlsEnabled"));
                 g.mBrutalSlide.set(on("slide"));
                 g.mBrutalClinch.set(on("clinch"));
@@ -2145,6 +2147,9 @@ namespace MWLua
                             receipt["aliveBefore"] = aliveBefore;
                             receipt["deadAfter"] = stats.isDead();
                             receipt["actualHealthDamage"] = healthDamage;
+                            // The whole blow after armour, even what exceeded the health left.
+                            const auto blow = damages.find("health");
+                            receipt["blowHealthDamage"] = blow != damages.end() ? blow->second : healthDamage;
                             receipt["healthBefore"] = healthBefore;
                             receipt["maximumHealth"] = maximumHealth;
                             if (!receiptAttack.empty())

@@ -2691,6 +2691,15 @@ namespace MWRender
             state->second.mSpeedMult = speedmult;
     }
 
+    void Animation::setGroupTime(const std::string& groupname, float time)
+    {
+        AnimStateMap::iterator state(mStates.find(groupname));
+        if (state == mStates.end())
+            return;
+        *state->second.mTime = time;
+        state->second.mSpeedMult = 0.f;
+    }
+
     bool Animation::isPlaying(std::string_view groupname) const
     {
         AnimStateMap::const_iterator state(mStates.find(groupname));

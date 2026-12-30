@@ -824,6 +824,21 @@ def recoils(timeline, weapons=WEAPONS):
                 timeline.key(start + length, f'warband{result}{kind}{suffix}: stop')
 
 
+def shield_heights(timeline, group, action):
+    """Warband's lowered and raised shield poses, for the engine to blend by where the holder looks.
+
+    Its keep action flags a vertical blend with variants 100 frames before and after.
+    """
+    _, resource, _, level = timeline.warband.actions[f'{action}_keep']
+    for name, frame in (('down', level - 100), ('level', level), ('up', level + 100)):
+        timeline.warband.actions[f'{action}_{name}'] = (0.1, resource, frame, frame)
+        start, (length,) = timeline.add([f'{action}_{name}'])
+        for key, at in {'down': (('aim down', start + length),),
+                        'level': (('aim level low', start), ('aim level high', start + length)),
+                        'up': (('aim up', start),)}[name]:
+            timeline.key(at, f'{group}: {key}')
+
+
 def guard(timeline, group, action):
     """Raise the guard into Warband's held pose.
 
@@ -837,6 +852,8 @@ def guard(timeline, group, action):
     actions[f'{action}_held'] = (0.1, resource, begin, begin)
     start, _ = timeline.add([f'{action}_ready'])
     held, (length,) = timeline.add([f'{action}_held'])
+    if action == 'defend_shield':
+        shield_heights(timeline, group, action)
     for name, at in (('start', start), ('loop start', held), ('brutal guard hold', held),
                      ('loop stop', held + length), ('stop', held + length)):
         timeline.key(at, f'{group}: {name}')

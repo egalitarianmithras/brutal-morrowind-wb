@@ -97,6 +97,10 @@ namespace MWPhysics
                                   << ptr.getCellRef().getRefId() << "\".";
         }
 
+        // Morrowind Warband: bodies take up four fifths of their usual width. Height is kept.
+        mOriginalHalfExtents.x() *= 0.8f;
+        mOriginalHalfExtents.y() *= 0.8f;
+
         const btVector3 halfExtents = Misc::Convert::toBullet(mOriginalHalfExtents);
         float extRatio = 0.f;
         if (mOriginalHalfExtents.y() != 0.f)

@@ -49,6 +49,7 @@ local DEFAULTS={
     objectGrabEnabled=true,
     movementEnabled=false,
     warbandMovement=true,
+    brokenEquipment=true,
     staminaEnabled=true,
     staminaRegen=true,
     staminaCombat=true,

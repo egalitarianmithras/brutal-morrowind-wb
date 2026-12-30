@@ -1,3 +1,4 @@
+#include <components/settings/values.hpp>
 #include <components/debug/debugging.hpp>
 #include <components/fallback/fallback.hpp>
 #include <components/fallback/validate.hpp>
@@ -73,6 +74,8 @@ bool parseOptions(int argc, char** argv, OMW::Engine& engine, Files::Configurati
     Log(Debug::Info) << "Executable dir: " << cfgMgr.getLocalPath();
 
     Settings::Manager::load(cfgMgr);
+    // Cylinder is the only actor shape in Morrowind Warband.
+    Settings::game().mActorCollisionShapeType.set(DetourNavigator::CollisionShapeType::Cylinder);
 
     MWGui::DebugWindow::startLogRecording();
 

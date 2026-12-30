@@ -502,6 +502,8 @@ namespace MWRender
         /** Adjust the speed multiplier of an already playing animation.
          */
         void adjustSpeedMult(const std::string& groupname, float speedmult);
+        /// Hold a playing group at one moment of its keyframes, for poses picked by hand.
+        void setGroupTime(const std::string& groupname, float time);
 
         /** Returns true if the named animation group is playing. */
         bool isPlaying(std::string_view groupname) const;

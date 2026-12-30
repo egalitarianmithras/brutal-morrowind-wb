@@ -310,6 +310,13 @@ namespace MWMechanics
         Warband::LookStick mWarbandStick; // The view's movement, as a gamepad stick.
         int mWarbandLookDir = 0; // Warband::Direction
         float mWarbandTilt = 0.f; // How far the upper body follows the view up or down.
+        float mWarbandShieldAim = 0.f; // A raised shield: -1 held low, 0 level, 1 overhead.
+        // Armour and weapons worn in good condition, to notice when one of them breaks.
+        std::vector<const void*> mWarbandWorn;
+        void dropBrokenEquipment();
+        bool mWarbandHeldRun = false; // An NPC made to walk while backing away.
+        // Pose the raised shield by height. False if the animations have no low and high poses.
+        bool aimWarbandShield(float duration);
         std::string mWarbandSettle; // The follow-up pose owed after a katana swing, or playing.
         bool mWarbandSettling = false;
         float mBrutalFallPeakZ{ 0.f };

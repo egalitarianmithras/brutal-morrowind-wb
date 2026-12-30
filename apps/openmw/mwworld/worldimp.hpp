@@ -475,6 +475,8 @@ namespace MWWorld
             float throwSpeed, bool adrenaline, std::uint64_t throwId = 0) override;
         void forceDropHeldObject() override;
         bool wakeDynamicProp(const Ptr& ptr) override;
+        void dropBrokenEquipment(
+            const Ptr& actor, const Ptr& item, const osg::Vec3f& position, const osg::Vec3f& velocity) override;
         Ptr getHeldObject() const override;
         void syncDynamicObject(const Ptr& ptr, const osg::Vec3f& position, const osg::Quat& rotation,
             const osg::Vec3f& renderedPosition, const osg::Quat& renderedRotation, bool authoritativeChanged) override;

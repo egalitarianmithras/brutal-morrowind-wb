@@ -29,8 +29,8 @@ firstPersonAnimations: First-person animations
 firstPersonAnimationsDescription: "Choose the arm and weapon animation set."
 npcAnimations: NPC animations
 npcAnimationsDescription: "Choose the NPC animation set."
-guaranteedHits: 100% hit chance
-guaranteedHitsDescription: "Melee, bow, crossbow and thrown attacks that connect always hit, for every actor. The player's weapon skill scales melee damage. Turn off for skill- and fatigue-based hit rolls. Spells are not affected."
+guaranteedHits: Warband combat balancing
+guaranteedHitsDescription: "Melee, bow, crossbow and thrown attacks that connect always hit, for every actor, and weapon skill scales melee damage. Off: Morrowind's skill and fatigue hit rolls. Spells are not affected."
 meleeGeometry: Weapon mesh contact
 meleeGeometryDescription: "A melee weapon hits only where its mesh passes through the target during the swing. Off: Morrowind's reach and facing check."
 ragdollEnabled: Ragdoll
@@ -87,6 +87,8 @@ warbandDirectionSensitivity: Attack direction sensitivity
 warbandDirectionSensitivityDescription: "A quick flick of the view picks the attack or block direction. Higher values need a smaller flick. Default 100%."
 warbandKatanaAnimations: Gekokujo katana animations
 warbandKatanaAnimationsDescription: "Katanas and dai-katanas use the Gekokujo Daimyo Edition animations, if you imported them."
+brokenEquipment: Ragdoll broken equipment
+brokenEquipmentDescription: "A worn piece of armour, shield or weapon that reaches zero condition falls off its wearer instead of going to the inventory. Requires ragdoll."
 warbandMovement: Morrowind Warband Movement
 warbandMovementDescription: "Run at no less than Speed 60 (walk only when going backwards), sprint with the assigned button (only from a run, tires four times as fast as running). Running while sneaking moves at 70% of a run. An unseen Sneak bonus applies while crouched: +40 still, +20 at a sneaking walk. Uses Warband-mode stamina and jump values."
 wallBounceEnabled: Weapon recoil from walls
@@ -108,7 +110,7 @@ adrenalineEnabledDescription: "Physical health damage charges a finisher or supe
 slowMotionEnabled: Finisher slow motion
 slowMotionEnabledDescription: "Brief slow motion after a lethal adrenaline strike."
 dismemberment: Dismemberment
-dismembermentDescription: "Sever body parts on adrenaline finishers and, with a chance, on ordinary lethal melee hits. Requires ragdoll."
+dismembermentDescription: "A killing blow with a blade or axe severs a part if it does enough damage after armour: a side swing to the head or legs (50), an overhead to an arm (50), or a side swing to the waist (100, cuts the body in two). Thrusts and blunt weapons never do. Requires ragdoll."
 normalDismembermentChance: Charged attack dismemberment chance, %
 normalDismembermentChanceDescription: "Base chance to sever a body part on an ordinary non-adrenaline charged melee hit (1.5x higher for a strike to the neck). Set to 0 for adrenaline finishers only."
 fastAttackDismembermentChance: Light/fast attack dismemberment chance, %

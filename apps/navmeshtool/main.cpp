@@ -203,6 +203,8 @@ namespace NavMeshTool
             VFS::registerArchives(&vfs, fileCollections, archives, true, &encoder.getStatelessEncoder());
 
             Settings::Manager::load(config);
+            // Cylinder is the only actor shape in Morrowind Warband.
+            Settings::game().mActorCollisionShapeType.set(DetourNavigator::CollisionShapeType::Cylinder);
 
             const DetourNavigator::AgentBounds agentBounds{
                 Settings::game().mActorCollisionShapeType,

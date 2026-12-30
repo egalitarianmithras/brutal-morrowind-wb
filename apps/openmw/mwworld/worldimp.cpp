@@ -2641,6 +2641,28 @@ namespace MWWorld
         return mPhysics ? mPhysics->getHeldObject() : Ptr();
     }
 
+    void World::dropBrokenEquipment(
+        const Ptr& actor, const Ptr& item, const osg::Vec3f& position, const osg::Vec3f& velocity)
+    {
+        CellStore* cell = actor.getCell();
+        if (cell->isExterior())
+            cell = &mWorldModel.getExterior(
+                ESM::positionToExteriorCellLocation(position.x(), position.y(), cell->getCell()->getWorldSpace()));
+        ESM::Position placed = actor.getRefData().getPosition();
+        for (int axis = 0; axis < 3; ++axis)
+            placed.pos[axis] = position[axis];
+        placed.rot[0] = placed.rot[1] = 0.f;
+
+        Ptr dropped = copyObjectToCell(item, cell, placed, 1, false);
+        // What an NPC wore is not theft to pick up.
+        dropped.getCellRef().setOwner(ESM::RefId());
+        dropped.getCellRef().setFaction(ESM::RefId());
+        dropped.getCellRef().setFactionRank(-2);
+        actor.getClass().getContainerStore(actor).remove(item, 1);
+        if (!mPhysics->launchDynamicProp(dropped, velocity, osg::Vec3f(3.f, 5.f, 2.f)))
+            adjustPosition(dropped, true);
+    }
+
     bool World::wakeDynamicProp(const Ptr& ptr)
     {
         return mPhysics && mPhysics->wakeDynamicProp(ptr);

@@ -347,6 +347,7 @@ return {
                 return
             end
             attack.damage = {health = damage}
+            attack.brutalRawDamage = data.blowHealthDamage or damage
             reportDamagingHit(attack, data)
             if attack.sourceType == 'ranged' then
                 flushPendingLethalBlood()

@@ -304,6 +304,25 @@ class Timeline:
             rotation = rotation @ quat_matrix(np.array(self.rotations[name][sample]))
         return point
 
+    def footfalls(self, first):
+        """When each foot comes down in the cycle stored from `first`, in seconds from its start."""
+        count = len(self.times) - first - 1  # the last pose repeats the first
+        out = {}
+        for side in 'LR':
+            height = np.array([self.foot(side, first + i)[2] for i in range(count)])
+            down = height - height.min() < 2.5
+            lands = [i for i in range(count) if down[i] and not down[i - 1]]
+            if not lands:  # a foot that never clearly lifts: its lowest point
+                lands = [int(np.argmin(height))]
+            # Of several touches, the one the foot then rests on longest is the step.
+            def rest(i):
+                length = 0
+                while length < count and down[(i + length) % count]:
+                    length += 1
+                return length
+            out[side] = self.times[first + max(lands, key=rest)] - self.times[first]
+        return out
+
     def lengthen(self, first, factor):
         """Make the steps from `first` on longer: each foot swings `factor` times as far to the
         front and back, the knee bending to suit and the hips dipping where the leg is too short."""
@@ -685,13 +704,19 @@ def movement(timeline, paces, classes=CLASSES):
                 # With fists up the arms stay still, as in Morrowind's fist stance.
                 # A katana steps at the pace of the ordinary blade of its size.
                 like = {'kt': '1h', 'dk': '2c'}.get(suffix)
+                first = len(timeline.times)
                 start, (length,) = timeline.add([action], direction, hold='idlehh' if suffix == 'hh' else None,
                                                 pace=paces[f'{gait}{way}{like}'] if like else None,
                                                 stride=stride_of(gait, way), right_wrist=suffix == '')
                 paces[group] = timeline.last_pace
                 loop(timeline, group, start, length)
-                timeline.key(start + length * 0.02, 'soundgen: left')
-                timeline.key(start + length * 0.52, 'soundgen: right')
+                falls = timeline.footfalls(first)
+                for side, name in (('L', 'left'), ('R', 'right')):
+                    # Just inside the loop, so that the key is always passed.
+                    at = min(max(falls[side], length * 0.02), length * 0.98)
+                    timeline.key(start + at, f'soundgen: {name}')
+                if suffix == '' and way == 'forward':
+                    print(f'  {action} footfalls: left {falls["L"] / length:.2f}, right {falls["R"] / length:.2f}')
     # Warband has a crouched walk forwards only; sidesteps keep Morrowind's.
     for way, action, direction in (('forward', 'walk_forward_crouch', (0, 1, 0)),
                                    ('back', 'walk_backward_crouch', (0, -1, 0))):

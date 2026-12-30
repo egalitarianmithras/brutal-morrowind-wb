@@ -111,13 +111,13 @@ local DEFAULTS={
 -- Components that play Dark Messiah animations or use its sounds and textures.
 -- Without the imported data they are off and both animation sets are Morrowind's;
 -- the stored preferences stay as they are and apply again once the data exists.
--- Kicking, guards, weapon hit geometry and dismemberment are not listed: Warband's
--- animations and the engine's own cut texture are enough for them.
+-- Kicking, guards, weapon hit geometry, dismemberment, blood and sparks are not listed:
+-- Warband's animations and the textures drawn for this project are enough for them.
 local DARK_MESSIAH_KEYS={'firstPersonBody','firstPersonIdleHands','cameraMotionMovement','dualWieldEnabled',
     'superKickEnabled','slideEnabled','slideFxEnabled',
     'shieldBashEnabled','clinchEnabled','clinchFxEnabled','attackCombosEnabled',
-    'fastAttacksEnabled','swapSideAttacks','adrenalineEnabled','finisherEnabled','groundFinisherEnabled','backstabEnabled','bloodEffects',
-    'sparkEffects','lowHealthVignette','bloodDecals','weaponBlood','worldBlood','combatSounds','heroVoice'}
+    'fastAttacksEnabled','swapSideAttacks','adrenalineEnabled','finisherEnabled','groundFinisherEnabled','backstabEnabled',
+    'lowHealthVignette','combatSounds','heroVoice'}
 local darkMessiahData=vfs.fileExists('animations/brutal_npc/brutal_hit.kf')
     and vfs.fileExists('animations/brutal_fp/brutal_blockhit1.kf')
     and vfs.fileExists('sound/brutal_dm/armor_heavy_01.wav')
@@ -188,7 +188,7 @@ local function validate(key,value)
         return math.max(0,math.min(100,math.floor(value)))
     end
     if key=='warbandWalkRate' or key=='warbandRunRate' then return math.max(40,math.min(100,math.floor(value))) end
-    if key=='warbandSoundVolume' then return math.max(0,math.min(150,math.floor(value))) end
+    if key=='warbandSoundVolume' then return math.max(0,math.min(300,math.floor(value))) end
     if key=='warbandDirectionSensitivity' then return math.max(25,math.min(300,math.floor(value))) end
     if key=='superKickSpeed' then return math.max(460,math.min(1000,value)) end
     if key=='adrenalineGainRate' then return math.max(25,math.min(200,math.floor(value))) end
@@ -237,7 +237,9 @@ local function refresh()
             'meleeGeometry','dismemberment','corpseDismemberment','kickEnabled','kickAlwaysRagdoll','superKickEnabled',
             'slideEnabled','slideFxEnabled','shieldBashEnabled','clinchEnabled',
             'clinchFxEnabled','attackCombosEnabled','fastAttacksEnabled','swapSideAttacks','groundFinisherEnabled'}) do
-            mode[key]=false
+            local anyView=key=='meleeGeometry' or key=='dismemberment' or key=='corpseDismemberment'
+                or key=='kickEnabled' or key=='kickAlwaysRagdoll'
+            if darkMessiahData or not anyView then mode[key]=false end
         end
     end
     if not darkMessiahData then

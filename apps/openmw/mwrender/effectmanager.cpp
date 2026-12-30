@@ -47,19 +47,29 @@ namespace MWRender
         clear();
     }
 
+    namespace
+    {
+        // Dark Messiah's texture when it was imported, otherwise this project's own drawing.
+        VFS::Path::Normalized impactTexture(const VFS::Manager& vfs, const std::string& name)
+        {
+            const VFS::Path::Normalized imported("textures/brutal_dm/" + name);
+            return vfs.exists(imported) ? imported : VFS::Path::Normalized("textures/brutal/" + name);
+        }
+
+    }
+
     void EffectManager::prewarmBrutalImpacts()
     {
         if (mBrutalPrewarmAttempted || !Settings::game().mBrutalImpactEffects)
             return;
         mBrutalPrewarmAttempted = true;
         const auto started = std::chrono::steady_clock::now();
-        constexpr const char* paths[]{"textures/brutal_dm/blood.png", "textures/brutal_dm/spark.png",
-            "textures/brutal_dm/blood_drop.png", "textures/brutal_dm/blood_core.png",
-            "textures/brutal_dm/blood_spray_00.png", "textures/brutal_dm/blood_spatter.png"};
+        constexpr const char* names[]{"blood.png", "spark.png", "blood_drop.png", "blood_core.png",
+            "blood_spray_00.png", "blood_spatter.png"};
         for (int index = 0; index < 6; ++index)
         {
             const bool spark = index == 1;
-            const VFS::Path::NormalizedView path(paths[index]);
+            const VFS::Path::Normalized path = impactTexture(*mResourceSystem->getVFS(), names[index]);
             if (!mResourceSystem->getVFS()->exists(path))
                 continue;
             try
@@ -147,7 +157,8 @@ namespace MWRender
                     for(unsigned frame=0;frame<47;++frame)
                     {
                         const std::string number=(frame<10?"0":"")+std::to_string(frame);
-                        const VFS::Path::Normalized framePath("textures/brutal_dm/blood_spray_"+number+".png");
+                        const VFS::Path::Normalized framePath
+                            = impactTexture(*mResourceSystem->getVFS(), "blood_spray_" + number + ".png");
                         if(!mResourceSystem->getVFS()->exists(framePath)){frames.clear();break;}
                         osg::ref_ptr<osg::Texture2D> image=new osg::Texture2D(mResourceSystem->getImageManager()->getImage(framePath));
                         image->setWrap(osg::Texture::WRAP_S,osg::Texture::CLAMP_TO_EDGE);
@@ -252,8 +263,8 @@ namespace MWRender
     {
         const auto* vfs = mResourceSystem->getVFS();
         return { {"enabled", Settings::game().mBrutalImpactEffects ? 1.0 : 0.0},
-            {"bloodAvailable", vfs->exists(VFS::Path::NormalizedView("textures/brutal_dm/blood.png")) ? 1.0 : 0.0},
-            {"sparksAvailable", vfs->exists(VFS::Path::NormalizedView("textures/brutal_dm/spark.png")) ? 1.0 : 0.0},
+            {"bloodAvailable", vfs->exists(impactTexture(*vfs, "blood.png")) ? 1.0 : 0.0},
+            {"sparksAvailable", vfs->exists(impactTexture(*vfs, "spark.png")) ? 1.0 : 0.0},
             {"spawnedBlood", double(mBrutalBloodCount)}, {"spawnedSparks", double(mBrutalSparkCount)},
             {"cutSprayFrames",double(mCutSprayFrames.size())},
             {"decapBursts", double(mBrutalDecapitationBursts)},

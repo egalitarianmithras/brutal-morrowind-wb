@@ -269,6 +269,11 @@ namespace MWMechanics
         bool mWarbandSprinting = false; // Sprinting under Warband Movement: faster, same Speed.
         int mWarbandSneakBonus = 0; // Added to Sneak where it is rolled, never shown.
         bool mWarbandThrowRequested = false; // The player asked to throw the readied spear.
+        // Set only while a weapon contact is being turned into a hit.
+        bool mWarbandBladeResolving = false;
+        MWWorld::Ptr mWarbandBladeTarget;
+        osg::Vec3f mWarbandBladePoint;
+        int mWarbandBladePart = -1;
         int mBrutalAttackKind = 1; // Transient observed stroke: 0 chop, 1 slash, 2 thrust.
         // Kinetic player gait chosen by Lua (0 = Morrowind run stance, 1 walk, 2 run, 3 sprint).
         int mBrutalGait = 0;

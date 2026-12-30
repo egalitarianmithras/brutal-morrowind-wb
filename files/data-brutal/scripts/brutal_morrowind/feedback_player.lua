@@ -30,7 +30,22 @@ local function voiceCategory(category)
     if not HERO_VOICE[category] or types.NPC.record(self).isMale then return category end
     return pickFile(category..'_female') and category..'_female' or category
 end
+-- Without Dark Messiah's sounds, grabbed and thrown objects use Morrowind's own.
+local STOCK_SOUNDS={object_pickup='Item Misc Up',object_drop='Item Misc Down',object_throw_whoosh='Weapon Swish',
+    object_hit_flesh='Health Damage',object_hit_wood='Item Weapon Blunt Down',object_hit_book='Item Book Down',
+    object_hit_glass='Item Potion Down',object_hit_pottery='Item Potion Down',object_hit_stone='Item Armor Heavy Down',
+    object_hit_metal='Item Weapon Longblade Down'}
+local function stockSound(category)
+    if settings.darkMessiahData or not settings.get('enabled') then return nil end
+    return STOCK_SOUNDS[category]
+end
 local function cue(category, volume, pitch)
+    local stock = stockSound(category)
+    if stock then
+        ambient.playSound(stock, {volume = volume, pitch=pitch or 1, scale = false})
+        played[category]=(played[category] or 0)+1
+        return
+    end
     if not settings.get('combatSounds') then return end
     if HERO_VOICE[category] and not settings.get('heroVoice') then return end
     local source = voiceCategory(category)
@@ -42,6 +57,18 @@ local function cue(category, volume, pitch)
     end
 end
 local function cue3d(category, target, volume, pitch)
+    local stock = stockSound(category)
+    if stock then
+        if target and target:isValid() and target ~= self then
+            core.sendGlobalEvent('BrutalPlayObjectSound3d', {
+                object = target, sound = stock, volume = volume or 0.5, pitch = pitch or 1,
+            })
+            played[category]=(played[category] or 0)+1
+        else
+            cue(category, volume or 0.5, pitch)
+        end
+        return
+    end
     if not settings.get('combatSounds') then return end
     local file = pickFile(category)
     if not file then return end

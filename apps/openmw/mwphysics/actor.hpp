@@ -128,8 +128,6 @@ namespace MWPhysics
         void setSimulationVelocity(const osg::Vec3f& value) { mSimulationVelocity=value; }
         const osg::Vec3f& getLocomotionVelocity() const { return mLocomotionVelocity; }
         void setLocomotionVelocity(const osg::Vec3f& value) { mLocomotionVelocity = value; }
-        float getAirSpeed() const { return mAirSpeed; }
-        void setAirSpeed(float value) { mAirSpeed = value; }
         // Main-thread metadata, written only after joining the previous batch.
         // Workers may inspect another actor's eligibility, never its mutable state.
         bool canReceiveSlideKnockdown() const { return mCanReceiveSlideKnockdown; }
@@ -232,7 +230,6 @@ namespace MWPhysics
         osg::Vec3f mForce;
         osg::Vec3f mExternalVelocity{ 0.f, 0.f, 0.f };
         osg::Vec3f mLocomotionVelocity{ 0.f, 0.f, 0.f };
-        float mAirSpeed = 0.f;
         osg::Vec3f mPendingExternalVelocity{ 0.f, 0.f, 0.f };
         bool mClearExternalVelocity = false;
         bool mOnGround;

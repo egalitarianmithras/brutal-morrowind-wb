@@ -67,13 +67,20 @@ namespace MWRender
 
         enum SoleStyle : unsigned { BareFoot, Shoe, ArmouredBoot };
 
-        std::string texturePath(unsigned style)
+        std::string textureName(unsigned style)
         {
             if (style == BrutalBlood::Style_Slash)
-                return "textures/brutal_dm/model_blood_slash.png";
+                return "model_blood_slash.png";
             if (style == BrutalBlood::Style_Small)
-                return "textures/brutal_dm/model_blood_small.png";
-            return "textures/brutal_dm/world_blood_" + std::to_string(style - BrutalBlood::Style_World + 1) + ".png";
+                return "model_blood_small.png";
+            return "world_blood_" + std::to_string(style - BrutalBlood::Style_World + 1) + ".png";
+        }
+
+        // Dark Messiah's decal when it was imported, otherwise this project's own drawing.
+        VFS::Path::Normalized decalPath(const VFS::Manager& vfs, const std::string& name)
+        {
+            const VFS::Path::Normalized imported("textures/brutal_dm/" + name);
+            return vfs.exists(imported) ? imported : VFS::Path::Normalized("textures/brutal/" + name);
         }
 
         struct Writer
@@ -589,7 +596,8 @@ namespace MWRender
         if (style >= Style_Count)
             return false;
         if (mStyleAvailable[style] < 0)
-            mStyleAvailable[style] = mResourceSystem->getVFS()->exists(VFS::Path::Normalized(texturePath(style)));
+            mStyleAvailable[style] = mResourceSystem->getVFS()->exists(
+                decalPath(*mResourceSystem->getVFS(), textureName(style)));
         return mStyleAvailable[style] == 1;
     }
 
@@ -744,7 +752,8 @@ namespace MWRender
             auto& states = mWoundStates.emplace();
             for (std::size_t i = 0; i < styles.size(); ++i)
             {
-                const VFS::Path::Normalized path(std::string("textures/brutal_dm/model_blood_") + std::string(styles[i]) + ".png");
+                const VFS::Path::Normalized path
+                    = decalPath(*mResourceSystem->getVFS(), "model_blood_" + std::string(styles[i]) + ".png");
                 if (mResourceSystem->getVFS()->exists(path))
                     states[i] = createState(mResourceSystem->getImageManager()->getImage(path), 0.f, 0.f, DecalSurface::Wound);
             }
@@ -763,7 +772,8 @@ namespace MWRender
         auto& entry = mStates[key];
         if (!entry)
         {
-            const auto image = mResourceSystem->getImageManager()->getImage(VFS::Path::Normalized(texturePath(style)));
+            const auto image = mResourceSystem->getImageManager()->getImage(
+                decalPath(*mResourceSystem->getVFS(), textureName(style)));
             entry = createState(image, float(f) / FadeLevels, float(d) / DryLevels,
                 weapon ? DecalSurface::Weapon : DecalSurface::World);
         }

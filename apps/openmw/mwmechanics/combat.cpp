@@ -2868,11 +2868,96 @@ namespace MWMechanics
         return std::make_pair(result, hitPos);
     }
 
+    std::optional<BladeContact> traceWarbandBlade(const MWWorld::Ptr& actor, const osg::Vec3f& grip,
+        const osg::Vec3f& tip, const osg::Vec3f& lastGrip, const osg::Vec3f& lastTip)
+    {
+        MWBase::World* world = MWBase::Environment::get().getWorld();
+        const osg::Vec3f actorPos = actor.getRefData().getPosition().asVec3();
+        const float nearby = (tip - grip).length() + 300.f;
+
+        // The player can strike anyone; an NPC only those it is fighting.
+        std::vector<MWWorld::Ptr> targets;
+        if (actor == getPlayer())
+            MWBase::Environment::get().getMechanicsManager()->getActorsInRange(actorPos, nearby, targets);
+        else
+            actor.getClass().getCreatureStats(actor).getAiSequence().getCombatTargets(targets);
+        std::erase_if(targets, [&](const MWWorld::Ptr& target) {
+            return target == actor || target.getClass().getCreatureStats(target).isDead()
+                || (target.getRefData().getPosition().asVec3() - actorPos).length() > nearby;
+        });
+        if (targets.empty())
+            return std::nullopt;
+
+        const osg::Vec3f eye = getMeleeAim(actor).first;
+        constexpr int coverMask = MWPhysics::CollisionType_World | MWPhysics::CollisionType_Door
+            | MWPhysics::CollisionType_HeightMap | MWPhysics::CollisionType_Dynamic;
+        const auto uncovered = [&](const osg::Vec3f& point, const MWWorld::Ptr& target) {
+            const auto cover = world->getRayCasting()->castRay(eye, point, { target }, {}, coverMask);
+            return !cover.mHit || (cover.mHitPos - eye).length() + .05f >= (point - eye).length();
+        };
+        const std::array<MWWorld::Ptr, 1> self{ actor };
+
+        const auto strike = [&](const osg::Vec3f& from, const osg::Vec3f& to) -> std::optional<BladeContact> {
+            for (const MWWorld::Ptr& target : targets)
+            {
+                if (target != getPlayer())
+                    continue;
+                // The player has no body to meet in first person: use an upright capsule.
+                const osg::Vec3f base = target.getRefData().getPosition().asVec3();
+                const osg::Vec3f half = world->getHalfExtents(target);
+                const float radius = half.y() + 3.f;
+                for (int i = 0; i <= 8; ++i)
+                {
+                    const osg::Vec3f point = from + (to - from) * (i / 8.f);
+                    const osg::Vec3f axis(base.x(), base.y(),
+                        std::clamp(point.z(), base.z() + radius, base.z() + std::max(radius, 2.f * half.z() - radius)));
+                    if ((point - axis).length() <= radius && uncovered(point, target))
+                        return BladeContact{ target, point, -1 };
+                }
+            }
+            MWPhysics::RayCastingResult ray;
+            if (world->castRenderingRay(ray, from, to, true, false, self, true) && !ray.mHitObject.isEmpty()
+                && std::find(targets.begin(), targets.end(), ray.mHitObject) != targets.end()
+                && uncovered(ray.mHitPos, ray.mHitObject))
+                return BladeContact{ ray.mHitObject, ray.mHitPos, ray.mHitPart };
+            return std::nullopt;
+        };
+
+        // Fill in between frames, so that a fast swing cannot pass through anyone.
+        const float travel = std::max((tip - lastTip).length(), (grip - lastGrip).length());
+        const int steps = std::clamp(static_cast<int>(std::ceil(travel / 20.f)), 1, 5);
+        osg::Vec3f fromGrip = lastGrip;
+        osg::Vec3f fromTip = lastTip;
+        for (int step = 1; step <= steps; ++step)
+        {
+            const float share = static_cast<float>(step) / steps;
+            const osg::Vec3f toGrip = lastGrip + (grip - lastGrip) * share;
+            const osg::Vec3f toTip = lastTip + (tip - lastTip) * share;
+            // Along the weapon beyond the hand, then the paths its outer half took.
+            if (auto contact = strike(toGrip + (toTip - toGrip) * 0.25f, toTip))
+                return contact;
+            for (const float along : { 0.5f, 0.75f, 1.f })
+                if (auto contact = strike(fromGrip + (fromTip - fromGrip) * along, toGrip + (toTip - toGrip) * along))
+                    return contact;
+            fromGrip = toGrip;
+            fromTip = toTip;
+        }
+        return std::nullopt;
+    }
+
     std::pair<MWWorld::Ptr, osg::Vec3f> getHitContact(
         const MWWorld::Ptr& actor, float reach, int* contactPart, std::string_view swing,
         std::vector<MeleeFollowThrough>* followThrough)
     {
         if(contactPart)*contactPart=-1;
+        // The swing's own weapon has already found what it struck.
+        const CreatureStats& attackerStats = actor.getClass().getCreatureStats(actor);
+        if (attackerStats.mWarbandBladeResolving)
+        {
+            if (contactPart)
+                *contactPart = attackerStats.mWarbandBladePart;
+            return { attackerStats.mWarbandBladeTarget, attackerStats.mWarbandBladePoint };
+        }
         if (!Settings::game().mBrutalMeleeGeometry)
         {
             return getVanillaHitContact(actor, reach);

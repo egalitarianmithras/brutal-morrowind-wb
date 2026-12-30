@@ -130,6 +130,7 @@ namespace MWMechanics
 
     struct WeaponInfo;
     struct MeleeFollowThrough;
+    struct BladeContact;
 
     class CharacterController : public MWRender::Animation::TextKeyListener
     {
@@ -432,6 +433,16 @@ namespace MWMechanics
         void prepareHit();
         void resolveMeleeHit(std::vector<MeleeFollowThrough>* followThrough = nullptr);
         void applyMeleeImpact(int attackType);
+        // Morrowind Warband: the weapon is followed through the swing until it meets someone.
+        bool usesBladeContact() const;
+        void updateBladeContact(float duration);
+        void finishBladeContact(const std::optional<BladeContact>& contact);
+        bool mBladeTracking = false;
+        bool mBladeHasLast = false;
+        float mBladeLate = -1.f; // Time since the swing's hit key, or before it.
+        int mBladeAttackType = -1;
+        osg::Vec3f mBladeGrip;
+        osg::Vec3f mBladeTip;
         bool canPlayGroundFinisher() const;
         std::optional<osg::Vec3f> groundFinisherContact(
             const MWWorld::Ptr& target, bool lockedTarget, int attackType) const;

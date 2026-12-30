@@ -3,7 +3,7 @@ Blank: ''
 "On": 'On'
 "Off": 'Off'
 PageDescription: "Choose which components to use."
-PageDescriptionNoDarkMessiah: "Choose which components to use.\n\nDark Messiah data is not imported: Morrowind animations are used and the components that need Dark Messiah animations, sounds or textures are off."
+PageDescriptionNoDarkMessiah: "Choose which components to use.\n\nDark Messiah data is not imported: Morrowind animations are used and the components that need them are off. Blood, sparks and dismemberment use this mod's own textures; grabbed and thrown objects use Morrowind's sounds."
 GroupName: Options
 StaminaGroupName: Dark Messiah Stamina
 StaminaGroupDescription: "Configure individual Dark Messiah stamina rules or mix them with vanilla fatigue and balance mods."
@@ -31,8 +31,8 @@ npcAnimations: NPC animations
 npcAnimationsDescription: "Choose the NPC animation set."
 guaranteedHits: 100% hit chance
 guaranteedHitsDescription: "Melee, bow, crossbow and thrown attacks that connect always hit, for every actor. The player's weapon skill scales melee damage. Turn off for skill- and fatigue-based hit rolls. Spells are not affected."
-meleeGeometry: Weapon contact and wide swings
-meleeGeometryDescription: "Use visible weapon contact and the swing area."
+meleeGeometry: Weapon mesh contact
+meleeGeometryDescription: "A melee weapon hits only where its mesh passes through the target during the swing. Off: Morrowind's reach and facing check."
 ragdollEnabled: Ragdoll
 ragdollEnabledDescription: "Physical falls for NPCs and creatures, including body enhancements, joint limits, dropped equipment physics and living NPC recovery (recovery needs Dark Messiah animations)."
 ragdollWeaponDrop: Weapon drop chance, %
@@ -88,7 +88,7 @@ warbandDirectionSensitivityDescription: "A quick flick of the view picks the att
 warbandKatanaAnimations: Gekokujo katana animations
 warbandKatanaAnimationsDescription: "Katanas and dai-katanas use the Gekokujo Daimyo Edition animations, if you imported them."
 warbandMovement: Morrowind Warband Movement
-warbandMovementDescription: "Run at no less than Speed 60 (walk only when going backwards), sprint with the assigned button (only from a run, tires four times as fast as running). Jumps keep the speed you left the ground with, and cost four times as much from a sprint. Running while sneaking moves at 80% of a run. An unseen Sneak bonus applies while crouched: +40 still, +20 at a sneaking walk. Uses Warband-mode stamina and jump values."
+warbandMovementDescription: "Run at no less than Speed 60 (walk only when going backwards), sprint with the assigned button (only from a run, tires four times as fast as running). Running while sneaking moves at 70% of a run. An unseen Sneak bonus applies while crouched: +40 still, +20 at a sneaking walk. Uses Warband-mode stamina and jump values."
 wallBounceEnabled: Weapon recoil from walls
 wallBounceEnabledDescription: "Weapons recoil after striking scenery."
 npcAiTweaks: NPC AI tweaks

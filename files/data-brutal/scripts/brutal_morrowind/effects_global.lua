@@ -1,9 +1,8 @@
 local settings=require('scripts.brutal_morrowind.settings')
 local world = require('openmw.world')
 local types = require('openmw.types')
-local assetsLoaded = pcall(require, 'scripts.brutal_assets.effects')
 local function available()
-    if not assetsLoaded or type(world.spawnBrutalImpact) ~= 'function'
+    if type(world.spawnBrutalImpact) ~= 'function'
         or type(world.getBrutalImpactStats) ~= 'function' then return false end
     local state = world.getBrutalImpactStats()
     -- Availability describes resources, not the current switches. Local

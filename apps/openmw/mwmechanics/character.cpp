@@ -1832,7 +1832,14 @@ namespace MWMechanics
                                                     : ESM::Weapon::AT_Chop;
             // We want to avoid hit keys that come out of nowhere (e.g. in the follow animation)
             // and processing multiple hit keys for a single attack
-            if (mReadyToHit)
+            if (mReadyToHit && mBladeTracking)
+            {
+                // The weapon itself decides; the stroke may still arrive just after this key.
+                mBladeAttackType = attackType;
+                mBladeLate = 0.f;
+                mReadyToHit = false;
+            }
+            else if (mReadyToHit)
             {
                 ++mBrutalAcceptedStrikes;
                 applyMeleeImpact(attackType);
@@ -1895,6 +1902,7 @@ namespace MWMechanics
                 // State update doesn't expect the start key to be the hit key,
                 // so we have to do this early.
                 prepareHit();
+                mBladeTracking = false; // With no hit key there is no swing to follow.
                 resolveMeleeHit();
 
                 if (groupname == "attack1" || groupname == "swimattack1")
@@ -2105,6 +2113,87 @@ namespace MWMechanics
         }
 
         mReadyToHit = true;
+        mBladeTracking = usesBladeContact();
+        mBladeHasLast = false;
+        mBladeLate = -1.f;
+        mBladeAttackType = mAttackType == "slash" ? ESM::Weapon::AT_Slash
+            : mAttackType == "thrust"             ? ESM::Weapon::AT_Thrust
+                                                  : ESM::Weapon::AT_Chop;
+    }
+
+    bool CharacterController::usesBladeContact() const
+    {
+        if (!Warband::enabled() || !Settings::game().mBrutalMeleeGeometry || !mAnimation || !mPtr.getClass().isNpc()
+            || mWeapon.isEmpty() || mWeapon.getType() != ESM::Weapon::sRecordId
+            || getWeaponType(mWeaponType)->mWeaponClass != ESM::WeaponType::Melee)
+            return false;
+        if (mPtr == getPlayer())
+            return true;
+        // NPCs keep Morrowind's check against creatures: a level swing would pass over a low one.
+        MWWorld::Ptr target;
+        return mPtr.getClass().getCreatureStats(mPtr).getAiSequence().getCombatTarget(target)
+            && target.getClass().isNpc();
+    }
+
+    void CharacterController::updateBladeContact(float duration)
+    {
+        auto* animation = dynamic_cast<MWRender::NpcAnimation*>(mAnimation);
+        const auto& stats = mPtr.getClass().getCreatureStats(mPtr);
+        osg::Vec3f grip, tip;
+        if (!animation || mBrutalStrokeInterrupted || stats.isDead() || stats.isParalyzed() || isKnockedDown()
+            || isKnockedOut() || !animation->getWeaponSegment(grip, tip))
+        {
+            mBladeTracking = false;
+            return;
+        }
+        if (mUpperBodyState != UpperBodyState::AttackRelease && mUpperBodyState != UpperBodyState::AttackEnd)
+        {
+            // The swing is over, or was given up before it could strike.
+            if (mBladeLate >= 0.f)
+                finishBladeContact(std::nullopt);
+            mBladeTracking = false;
+            return;
+        }
+        const float wound
+            = mAnimation->getTextKeyTime(mCurrentWeapon + ": " + getAttackAnimationType() + " max attack");
+        // Drawing back is not part of the stroke.
+        const bool striking = mUpperBodyState != UpperBodyState::AttackRelease || wound < 0.f
+            || mAnimation->getCurrentTime(mCurrentWeapon) >= wound;
+        if (striking && duration > 0.f)
+        {
+            if (!mBladeHasLast)
+            {
+                mBladeGrip = grip;
+                mBladeTip = tip;
+            }
+            if (const auto contact = traceWarbandBlade(mPtr, grip, tip, mBladeGrip, mBladeTip))
+            {
+                finishBladeContact(contact);
+                return;
+            }
+        }
+        mBladeHasLast = striking;
+        mBladeGrip = grip;
+        mBladeTip = tip;
+        if (mBladeLate >= 0.f && (mBladeLate += duration) > Warband::bladeFollowTime)
+            finishBladeContact(std::nullopt);
+    }
+
+    void CharacterController::finishBladeContact(const std::optional<BladeContact>& contact)
+    {
+        mBladeTracking = false;
+        mReadyToHit = false;
+        auto& stats = mPtr.getClass().getCreatureStats(mPtr);
+        stats.mWarbandBladeResolving = true;
+        stats.mWarbandBladeTarget = contact ? contact->mTarget : MWWorld::Ptr();
+        stats.mWarbandBladePoint = contact ? contact->mPosition : osg::Vec3f();
+        stats.mWarbandBladePart = contact ? contact->mPart : -1;
+        ++mBrutalAcceptedStrikes;
+        applyMeleeImpact(mBladeAttackType);
+        mBrutalWallBodyHit = !mAttackVictim.isEmpty();
+        mBrutalOffhandType = -1;
+        stats.mWarbandBladeResolving = false;
+        stats.mWarbandBladeTarget = MWWorld::Ptr();
     }
 
     void CharacterController::resolveMeleeHit(std::vector<MeleeFollowThrough>* followThrough)
@@ -3208,6 +3297,11 @@ namespace MWMechanics
     void CharacterController::releaseWarbandSpear()
     {
         mWarbandThrowReleased = true;
+        // A throw is always a full swing.
+        const float strength = mAttackStrength;
+        mAttackStrength = 1.f;
+        playSwishSound();
+        mAttackStrength = strength;
         const auto world = MWBase::Environment::get().getWorld();
 
         // Throw a copy carrying the spear's wear, so it can be picked up as it was.
@@ -4812,9 +4906,7 @@ namespace MWMechanics
                 mBrutalSprinting = false;
             }
 
-            // A sprint cannot be started in mid-air: it would gain no speed and only cost fatigue.
-            stats.mWarbandSprinting
-                = Warband::movement() && mBrutalSprinting && (onground || inwater || stats.mWarbandSprinting);
+            stats.mWarbandSprinting = Warband::movement() && mBrutalSprinting;
             // Warband Movement's unseen Sneak bonus: more standing still, less at a sneaking walk.
             stats.mWarbandSneakBonus = 0;
             if (isPlayer && sneak && Warband::movement())
@@ -4940,10 +5032,6 @@ namespace MWMechanics
                     mInJump = true;
                     if (kineticPlayer || (vec.x() == 0 && vec.y() == 0))
                         vec.z() = jumpHeight;
-                    else if (isPlayer && Warband::movement()
-                        && stats.getMagicEffects().getOrDefault(ESM::MagicEffect::Jump).getMagnitude() <= 0.f)
-                        // The jump carries the speed it was made at, and only adds height.
-                        vec.z() = jumpHeight * 0.707f;
                     else
                     {
                         osg::Vec3f lat(vec.x(), vec.y(), 0.0f);
@@ -5315,6 +5403,8 @@ namespace MWMechanics
             mAnimation->adjustSpeedMult(mBrutalNpcActionGroup, mBrutalNpcActionTiming.advance(duration));
         osg::Vec3f movementFromAnimation
             = mAnimation->runAnimation(mSkipAnim && !isScriptedAnimPlaying() ? 0.f : duration);
+        if (mBladeTracking)
+            updateBladeContact(duration);
         if (playerKnockdownRecovering)
         {
             const bool playingStandUp = mAnimation->isPlaying("brutal_standup_front")

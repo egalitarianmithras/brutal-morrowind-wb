@@ -2,6 +2,7 @@
 #define OPENMW_MECHANICS_COMBAT_H
 
 #include <cstdint>
+#include <optional>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -174,6 +175,17 @@ namespace MWMechanics
     // along its stroke; an empty swing keeps the single aimed ray.
     std::pair<MWWorld::Ptr, osg::Vec3f> getHitContact(const MWWorld::Ptr& actor, float reach, int* contactPart = nullptr,
         std::string_view swing = {}, std::vector<MeleeFollowThrough>* followThrough = nullptr);
+
+    struct BladeContact
+    {
+        MWWorld::Ptr mTarget;
+        osg::Vec3f mPosition;
+        int mPart = -1;
+    };
+
+    // Morrowind Warband: what a melee weapon met while moving from where it was to where it is.
+    std::optional<BladeContact> traceWarbandBlade(const MWWorld::Ptr& actor, const osg::Vec3f& grip,
+        const osg::Vec3f& tip, const osg::Vec3f& lastGrip, const osg::Vec3f& lastTip);
 
     bool friendlyHit(const MWWorld::Ptr& attacker, const MWWorld::Ptr& target, bool complain);
 }

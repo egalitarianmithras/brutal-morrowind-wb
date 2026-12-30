@@ -47,8 +47,12 @@ namespace MWMechanics::Warband
     // Running is never slower than at this Speed; sprinting adds the bonus on top.
     constexpr float runSpeedFloor = 60.f;
     constexpr float sprintSpeedBonus = 100.f;
+    // How long after a swing's hit key the weapon can still strike.
+    constexpr float bladeFollowTime = 0.15f;
+    // How far beyond its weapon's length an NPC closes to, so that the swing arrives.
+    constexpr float bladeArmReach = 35.f;
     // A sneaking run moves at this share of an upright run.
-    constexpr float sneakRunShare = 0.8f;
+    constexpr float sneakRunShare = 0.7f;
     constexpr float sneakRunStepCap = 2.5f;
     // Added unseen to the player's Sneak while crouched still, or at a sneaking walk.
     constexpr int sneakStillBonus = 40;

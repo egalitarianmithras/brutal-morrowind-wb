@@ -284,19 +284,6 @@ namespace MWPhysics
                 velocity = velocity + actor.mInertia;
         }
 
-        if (actor.mCapAirSpeed)
-        {
-            // Remember the speed along the ground; in the air, never go faster than it.
-            const float horizontal = std::hypot(velocity.x(), velocity.y());
-            if ((actor.mIsOnGround && !actor.mIsOnSlope) || actor.mFlying || actor.mPosition.z() < swimlevel)
-                actor.mAirSpeed = horizontal;
-            else if (!actor.mIsOnGround && horizontal > actor.mAirSpeed && horizontal > 0.f)
-            {
-                velocity.x() *= actor.mAirSpeed / horizontal;
-                velocity.y() *= actor.mAirSpeed / horizontal;
-            }
-        }
-
         velocity += actor.mExternalVelocity;
         if (!actor.mKineticMovement || actor.mFlying || actor.mPosition.z() < swimlevel)
             actor.mLocomotionVelocity = osg::Vec3f();

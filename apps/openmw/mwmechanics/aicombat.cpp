@@ -19,6 +19,7 @@
 #include "../mwphysics/projectile.hpp"
 #include "../mwphysics/raycasting.hpp"
 #include "../mwrender/animation.hpp"
+#include "../mwrender/npcanimation.hpp"
 
 #include "../mwworld/class.hpp"
 #include "../mwworld/esmstore.hpp"
@@ -1736,6 +1737,17 @@ namespace MWMechanics
             const bool thrown = MWMechanics::getWeaponType(weapon->mData.mType)->mWeaponClass == ESM::WeaponType::Thrown;
             rangeAttack = std::min(rangeAttack, thrown ? 180.f : 260.f);
         }
+
+        // Warband weapon contact: come close enough for the blade to arrive.
+        if (!isRangedCombat && weapon && Warband::enabled() && Settings::game().mBrutalMeleeGeometry
+            && target.getClass().isNpc())
+            if (auto* animation = dynamic_cast<MWRender::NpcAnimation*>(
+                    MWBase::Environment::get().getWorld()->getAnimation(actor)))
+            {
+                osg::Vec3f grip, tip;
+                if (animation->getWeaponSegment(grip, tip))
+                    rangeAttack = std::min(rangeAttack, (tip - grip).length() + Warband::bladeArmReach);
+            }
 
         ESM::Position pos = actor.getRefData().getPosition();
         const osg::Vec3f vActorPos(pos.asVec3());

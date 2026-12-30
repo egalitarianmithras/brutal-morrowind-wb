@@ -43,6 +43,69 @@ set(BRUTAL_DATA_FILES
     shaders/brutal_adrenaline.omwfx
     shaders/brutal_clinch_blur.omwfx
     shaders/brutal_slide_speed.omwfx
+    textures/brutal/blood.png
+    textures/brutal/blood_core.png
+    textures/brutal/blood_drop.png
+    textures/brutal/blood_spatter.png
+    textures/brutal/blood_spray_00.png
+    textures/brutal/blood_spray_01.png
+    textures/brutal/blood_spray_02.png
+    textures/brutal/blood_spray_03.png
+    textures/brutal/blood_spray_04.png
+    textures/brutal/blood_spray_05.png
+    textures/brutal/blood_spray_06.png
+    textures/brutal/blood_spray_07.png
+    textures/brutal/blood_spray_08.png
+    textures/brutal/blood_spray_09.png
+    textures/brutal/blood_spray_10.png
+    textures/brutal/blood_spray_11.png
+    textures/brutal/blood_spray_12.png
+    textures/brutal/blood_spray_13.png
+    textures/brutal/blood_spray_14.png
+    textures/brutal/blood_spray_15.png
+    textures/brutal/blood_spray_16.png
+    textures/brutal/blood_spray_17.png
+    textures/brutal/blood_spray_18.png
+    textures/brutal/blood_spray_19.png
+    textures/brutal/blood_spray_20.png
+    textures/brutal/blood_spray_21.png
+    textures/brutal/blood_spray_22.png
+    textures/brutal/blood_spray_23.png
+    textures/brutal/blood_spray_24.png
+    textures/brutal/blood_spray_25.png
+    textures/brutal/blood_spray_26.png
+    textures/brutal/blood_spray_27.png
+    textures/brutal/blood_spray_28.png
+    textures/brutal/blood_spray_29.png
+    textures/brutal/blood_spray_30.png
+    textures/brutal/blood_spray_31.png
+    textures/brutal/blood_spray_32.png
+    textures/brutal/blood_spray_33.png
+    textures/brutal/blood_spray_34.png
+    textures/brutal/blood_spray_35.png
+    textures/brutal/blood_spray_36.png
+    textures/brutal/blood_spray_37.png
+    textures/brutal/blood_spray_38.png
+    textures/brutal/blood_spray_39.png
+    textures/brutal/blood_spray_40.png
+    textures/brutal/blood_spray_41.png
+    textures/brutal/blood_spray_42.png
+    textures/brutal/blood_spray_43.png
+    textures/brutal/blood_spray_44.png
+    textures/brutal/blood_spray_45.png
+    textures/brutal/blood_spray_46.png
+    textures/brutal/model_blood_big.png
+    textures/brutal/model_blood_slash.png
+    textures/brutal/model_blood_small.png
+    textures/brutal/model_blood_tiny.png
+    textures/brutal/neck_cut.png
+    textures/brutal/spark.png
+    textures/brutal/world_blood_1.png
+    textures/brutal/world_blood_2.png
+    textures/brutal/world_blood_3.png
+    textures/brutal/world_blood_4.png
+    textures/brutal/world_blood_5.png
+    textures/brutal/world_blood_6.png
 )
 
 foreach (f ${BRUTAL_DATA_FILES})

@@ -692,10 +692,9 @@ namespace MWSound
         if (!sfx)
             return nullptr;
 
-        // Imported Warband sounds have their own volume. They are loaded with the headroom
-        // for its upper end, so full source volume is the top of the slider.
+        // Imported Warband sounds have their own volume.
         if (fileName.value().starts_with("sound/warband/"))
-            volume *= Settings::game().mWarbandSoundVolume / 150.f;
+            volume *= Settings::game().mWarbandSoundVolume / 100.f;
 
         return playSound3D(ptr, sfx, volume, pitch, type, mode, offset);
     }

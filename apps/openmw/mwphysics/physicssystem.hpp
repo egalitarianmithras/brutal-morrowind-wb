@@ -128,9 +128,6 @@ namespace MWPhysics
         const bool mWaterCollision;
         const bool mSkipCollisionDetection;
         const bool mIsPlayer;
-        // Warband Movement: in the air, never faster than the speed left the ground with.
-        const bool mCapAirSpeed;
-        float mAirSpeed = 0.f;
     };
 
     struct ProjectileFrameData

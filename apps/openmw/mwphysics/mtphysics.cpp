@@ -218,6 +218,7 @@ namespace
                 frameData.mInertia = actor->getInertialForce();
                 frameData.mExternalVelocity = actor->getExternalVelocity();
                 frameData.mLocomotionVelocity = actor->getLocomotionVelocity();
+                frameData.mAirSpeed = actor->getAirSpeed();
                 // Never consume an increment during a render frame with no physics
                 // step: Sync deliberately does not publish results for such frames.
                 if (mAdvanceSimulation)
@@ -435,6 +436,7 @@ namespace
                     actor->setInertialForce(frameData.mInertia);
                     actor->setExternalVelocity(frameData.mExternalVelocity);
                     actor->setLocomotionVelocity(frameData.mLocomotionVelocity);
+                    actor->setAirSpeed(frameData.mAirSpeed);
                     actor->setSlideActorContactTime(positionAccepted ? frameData.mSlideActorContactTime : 0.f);
                     if (frameData.mIsPlayer)
                     {

@@ -17,7 +17,6 @@
 #include "../mwmechanics/combat.hpp"
 #include "../mwmechanics/weapontype.hpp"
 
-#include "../mwmechanics/warbandcombat.hpp"
 #include "animation.hpp"
 #include "rotatecontroller.hpp"
 
@@ -158,17 +157,6 @@ namespace MWRender
             if (nodepaths.empty())
                 return;
             osg::Vec3f launchPos = osg::computeLocalToWorld(nodepaths[0]).getTrans();
-            // Warband's aim holds the arrow below the eye. Leave from eye height, or the shot
-            // flies under the point of aim.
-            if (MWMechanics::Warband::enabled()
-                && weapon->get<ESM::Weapon>()->mBase->mData.mType == ESM::Weapon::MarksmanBow)
-            {
-                const osg::Vec3f up = orient * osg::Vec3f(0.f, 0.f, 1.f);
-                const osg::Vec3f eye
-                    = MWBase::Environment::get().getWorld()->getActorHeadTransform(actor).getTrans();
-                launchPos += up * std::max(0.f, (eye - launchPos) * up);
-            }
-
             const bool playerBow = actor == MWMechanics::getPlayer()
                 && weapon->get<ESM::Weapon>()->mBase->mData.mType == ESM::Weapon::MarksmanBow;
             const float speed = MWMechanics::getProjectileLaunchSpeed(false, attackStrength, playerBow);

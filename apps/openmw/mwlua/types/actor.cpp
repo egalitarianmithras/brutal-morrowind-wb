@@ -592,6 +592,12 @@ namespace MWLua
                 return;
             context.mLuaManager->addAction([percentage] { Settings::game().mWarbandRunRate.set(percentage); });
         };
+        actor["setWarbandSoundVolume"] = [context](const SelfObject& self, int percentage) {
+            const auto ptr = self.ptr();
+            if (ptr != MWMechanics::getPlayer())
+                return;
+            context.mLuaManager->addAction([percentage] { Settings::game().mWarbandSoundVolume.set(percentage); });
+        };
         actor["setWarbandAttackSensitivity"] = [context](const SelfObject& self, int percentage) {
             if (self.ptr() != MWMechanics::getPlayer())
                 throw std::runtime_error("Brutal options require player SELF");

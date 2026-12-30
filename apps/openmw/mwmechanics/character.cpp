@@ -4812,7 +4812,18 @@ namespace MWMechanics
                 mBrutalSprinting = false;
             }
 
-            stats.mWarbandSprinting = Warband::movement() && mBrutalSprinting;
+            // A sprint cannot be started in mid-air: it would gain no speed and only cost fatigue.
+            stats.mWarbandSprinting
+                = Warband::movement() && mBrutalSprinting && (onground || inwater || stats.mWarbandSprinting);
+            // Warband Movement's unseen Sneak bonus: more standing still, less at a sneaking walk.
+            stats.mWarbandSneakBonus = 0;
+            if (isPlayer && sneak && Warband::movement())
+            {
+                if (vec.x() == 0.f && vec.y() == 0.f)
+                    stats.mWarbandSneakBonus = Warband::sneakStillBonus;
+                else if (!isrunning)
+                    stats.mWarbandSneakBonus = Warband::sneakWalkBonus;
+            }
 
             CharacterState movestate = CharState_None;
             CharacterState idlestate = CharState_None;
@@ -4869,7 +4880,7 @@ namespace MWMechanics
                     if (cls.getEncumbrance(mPtr) <= cls.getCapacity(mPtr))
                     {
                         const float encumbrance = cls.getNormalizedEncumbrance(mPtr);
-                        if (sneak)
+                        if (sneak && !(isPlayer && Warband::movement() && isrunning))
                             fatigueLoss = fFatigueSneakBase + encumbrance * fFatigueSneakMult;
                         else
                         {
@@ -4929,6 +4940,10 @@ namespace MWMechanics
                     mInJump = true;
                     if (kineticPlayer || (vec.x() == 0 && vec.y() == 0))
                         vec.z() = jumpHeight;
+                    else if (isPlayer && Warband::movement()
+                        && stats.getMagicEffects().getOrDefault(ESM::MagicEffect::Jump).getMagnitude() <= 0.f)
+                        // The jump carries the speed it was made at, and only adds height.
+                        vec.z() = jumpHeight * 0.707f;
                     else
                     {
                         osg::Vec3f lat(vec.x(), vec.y(), 0.0f);
@@ -5228,7 +5243,10 @@ namespace MWMechanics
                     else if (mCurrentMovement.starts_with("run")
                         && (warbandSteps || (Warband::movement() && mBrutalSprinting)))
                         stepRate = Settings::game().mWarbandRunRate / 100.f;
-                    const float played = std::min(maxSpeedMult, speedMult * stepRate);
+                    float played = std::min(maxSpeedMult, speedMult * stepRate);
+                    // The crouched steps would blur at a sneaking run; let the feet slide instead.
+                    if (isPlayer && Warband::movement() && mCurrentMovement.starts_with("sneak"))
+                        played = std::min(played, Warband::sneakRunStepCap);
                     mAnimation->adjustSpeedMult(mCurrentMovement, played);
                     // Make sure the actual speed is the "expected" speed even though the animation is slower
                     if (isMovementAnimationControlled() && played > 0.f)

@@ -24,7 +24,8 @@ namespace MWGui
     {
         MWWorld::Ptr player = MWMechanics::getPlayer();
         mSourceModel = std::move(sourceModel);
-        float chance = player.getClass().getSkill(player, ESM::Skill::Sneak);
+        float chance = player.getClass().getSkill(player, ESM::Skill::Sneak)
+            + player.getClass().getCreatureStats(player).mWarbandSneakBonus;
 
         mSourceModel->update();
         // build list of items that player is unable to find when attempts to pickpocket.

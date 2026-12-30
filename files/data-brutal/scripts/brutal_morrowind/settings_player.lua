@@ -41,6 +41,7 @@ local function apply()
     types.Actor.setWarbandAttackSensitivity(self,S.mode('warbandDirectionSensitivity'))
     types.Actor.setWarbandWalkRate(self,S.mode('warbandWalkRate'))
     types.Actor.setWarbandRunRate(self,S.mode('warbandRunRate'))
+    types.Actor.setWarbandSoundVolume(self,S.mode('warbandSoundVolume'))
     if types.Actor.setBrutalStaminaJump then
         local jumpModes={off=0,darkMessiah=1,vanilla=2}
         types.Actor.setBrutalStaminaJump(self,jumpModes[S.mode('staminaJump')] or 1)

@@ -1195,6 +1195,12 @@ namespace MWClass
             moveSpeed = getSwimSpeed(ptr);
         else if (running && !MWBase::Environment::get().getMechanicsManager()->isSneaking(ptr))
             moveSpeed = getRunSpeed(ptr);
+        else if (ptr == MWMechanics::getPlayer() && MWMechanics::Warband::movement()
+            && stats.getStance(MWMechanics::CreatureStats::Stance_Run) && gmst.fSneakSpeedMultiplier->mValue.getFloat() > 0.f
+            && MWBase::Environment::get().getMechanicsManager()->isSneaking(ptr))
+            // getRunSpeed starts from the crouched walk, so take the crouch back out.
+            moveSpeed = MWMechanics::Warband::sneakRunShare * getRunSpeed(ptr)
+                / gmst.fSneakSpeedMultiplier->mValue.getFloat();
         else
             moveSpeed = getWalkSpeed(ptr);
 

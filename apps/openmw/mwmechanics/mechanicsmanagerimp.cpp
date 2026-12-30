@@ -1694,7 +1694,8 @@ namespace MWMechanics
         {
             static float fSneakSkillMult = store.find("fSneakSkillMult")->mValue.getFloat();
             static float fSneakBootMult = store.find("fSneakBootMult")->mValue.getFloat();
-            float sneak = static_cast<float>(ptr.getClass().getSkill(ptr, ESM::Skill::Sneak));
+            float sneak = static_cast<float>(
+                ptr.getClass().getSkill(ptr, ESM::Skill::Sneak) + ptr.getClass().getCreatureStats(ptr).mWarbandSneakBonus);
             float agility = stats.getAttribute(ESM::Attribute::Agility).getModified();
             float luck = stats.getAttribute(ESM::Attribute::Luck).getModified();
             float bootWeight = 0;

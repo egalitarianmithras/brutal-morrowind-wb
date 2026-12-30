@@ -29,8 +29,8 @@ firstPersonAnimations: First-person animations
 firstPersonAnimationsDescription: "Choose the arm and weapon animation set."
 npcAnimations: NPC animations
 npcAnimationsDescription: "Choose the NPC animation set."
-guaranteedHits: 100% melee hit chance
-guaranteedHitsDescription: "The player's weapon skill scales melee damage. Turn off to restore skill- and fatigue-based hit rolls."
+guaranteedHits: 100% hit chance
+guaranteedHitsDescription: "Melee, bow, crossbow and thrown attacks that connect always hit, for every actor. The player's weapon skill scales melee damage. Turn off for skill- and fatigue-based hit rolls. Spells are not affected."
 meleeGeometry: Weapon contact and wide swings
 meleeGeometryDescription: "Use visible weapon contact and the swing area."
 ragdollEnabled: Ragdoll
@@ -75,8 +75,12 @@ fastAttacksEnabled: Fast attack chains
 fastAttacksEnabledDescription: "Chain attacks with short clicks. Requires Dark Messiah arm animations."
 swapSideAttacks: Swap left/right sidestep attacks
 swapSideAttacksDescription: "Swap left and right sidestep slash directions (Dark Messiah style: left sidestep swings left-to-right, right sidestep swings right-to-left). Applies to 1H weapons, sword and shield, 2H weapons, and spear strafe sweeps."
+warbandSoundVolume: Warband sound volume
+warbandSoundVolumeDescription: "Weapon clashes, body hits and bow sounds imported from Warband. The effects volume applies too. 100% is Warband's own level."
 warbandWalkRate: Walking step speed
 warbandWalkRateDescription: "How fast the feet step when walking; travel speed is unchanged. 80% keeps the feet planted. Default 80%."
+warbandSoundVolume: Warband sound volume
+warbandSoundVolumeDescription: "Weapon clashes, body hits and bow sounds imported from Warband. The effects volume applies too. 100% is Warband's own level."
 warbandRunRate: Running step speed
 warbandRunRateDescription: "How fast the feet step when running or sprinting; travel speed is unchanged. Default 75%."
 warbandDirectionSensitivity: Attack direction sensitivity
@@ -84,7 +88,7 @@ warbandDirectionSensitivityDescription: "A quick flick of the view picks the att
 warbandKatanaAnimations: Gekokujo katana animations
 warbandKatanaAnimationsDescription: "Katanas and dai-katanas use the Gekokujo Daimyo Edition animations, if you imported them."
 warbandMovement: Morrowind Warband Movement
-warbandMovementDescription: "Run at no less than Speed 60 (walk only when going backwards), sprint with the assigned button (only from a run, tires four times as fast as running), and use Warband-mode stamina and jump values."
+warbandMovementDescription: "Run at no less than Speed 60 (walk only when going backwards), sprint with the assigned button (only from a run, tires four times as fast as running). Jumps keep the speed you left the ground with, and cost four times as much from a sprint. Running while sneaking moves at 80% of a run. An unseen Sneak bonus applies while crouched: +40 still, +20 at a sneaking walk. Uses Warband-mode stamina and jump values."
 wallBounceEnabled: Weapon recoil from walls
 wallBounceEnabledDescription: "Weapons recoil after striking scenery."
 npcAiTweaks: NPC AI tweaks

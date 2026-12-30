@@ -29,8 +29,8 @@ firstPersonAnimations: Анимации от первого лица
 firstPersonAnimationsDescription: "Набор анимаций рук и оружия."
 npcAnimations: Анимации NPC
 npcAnimationsDescription: "Набор анимаций персонажей."
-guaranteedHits: 100% шанс попадания в ближнем бою
-guaranteedHitsDescription: "Оружейный навык игрока влияет на урон в ближнем бою. Выключите, чтобы вернуть исходную проверку попадания по навыкам и усталости."
+guaranteedHits: 100% шанс попадания
+guaranteedHitsDescription: "Удары, стрелы, болты и метательное оружие, достигшие цели, всегда попадают — у всех персонажей и существ. Оружейный навык игрока влияет на урон в ближнем бою. Выключите, чтобы вернуть проверку по навыкам и усталости. Магия не затрагивается."
 meleeGeometry: Контакт оружия и широкие удары
 meleeGeometryDescription: "Попадания по видимой модели оружия и области взмаха."
 ragdollEnabled: Ragdoll
@@ -75,6 +75,8 @@ fastAttacksEnabled: Связки быстрых атак
 fastAttacksEnabledDescription: "Связки короткими кликами. Нужны анимации рук Dark Messiah."
 swapSideAttacks: Поменять местами боковые удары (L/R)
 swapSideAttacksDescription: "Меняет местами направления боковых ударов при шаге влево и вправо (как в Dark Messiah: шаг влево — взмах слева направо, шаг вправо — справа налево). Действует для одноручного оружия, меча со щитом, двуручного оружия и боковых взмахов копья."
+warbandSoundVolume: Громкость звуков Warband
+warbandSoundVolumeDescription: "Лязг оружия, удары по телу и звуки лука из Warband. Действует и общая громкость эффектов. 100% — исходный уровень Warband."
 warbandMovement: Передвижение Morrowind Warband
 warbandMovementDescription: "Бег не медленнее, чем при Скорости 60, спринт по назначенной кнопке и свои значения усталости и прыжка. Заменяет скорости и выносливость Dark Messiah."
 wallBounceEnabled: Отскок оружия от стен

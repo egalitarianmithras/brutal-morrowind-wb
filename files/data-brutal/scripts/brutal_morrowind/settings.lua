@@ -69,6 +69,7 @@ local DEFAULTS={
     warbandDirectionSensitivity=100,
     warbandWalkRate=80,
     warbandRunRate=75,
+    warbandSoundVolume=100,
     warbandKatanaAnimations=true,
     npcAiTweaks=true,
     npcStagger=true,
@@ -187,6 +188,7 @@ local function validate(key,value)
         return math.max(0,math.min(100,math.floor(value)))
     end
     if key=='warbandWalkRate' or key=='warbandRunRate' then return math.max(40,math.min(100,math.floor(value))) end
+    if key=='warbandSoundVolume' then return math.max(0,math.min(150,math.floor(value))) end
     if key=='warbandDirectionSensitivity' then return math.max(25,math.min(300,math.floor(value))) end
     if key=='superKickSpeed' then return math.max(460,math.min(1000,value)) end
     if key=='adrenalineGainRate' then return math.max(25,math.min(200,math.floor(value))) end

@@ -2,6 +2,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <condition_variable>
 #include <cstring>
 #include <memory>
@@ -182,6 +183,38 @@ namespace
 
 namespace MWSound
 {
+
+    // Amplify samples, rounding off the peaks that would otherwise clip.
+    static void amplify(std::vector<char>& data, SampleType type, float gain)
+    {
+        constexpr float knee = 0.8f;
+        const auto louder = [&](float sample) {
+            const float value = std::abs(sample * gain);
+            const float limited
+                = value <= knee ? value : knee + (1.f - knee) * std::tanh((value - knee) / (1.f - knee));
+            return std::copysign(limited, sample);
+        };
+        if (type == SampleType_Int16)
+            for (std::size_t i = 0; i + 1 < data.size(); i += 2)
+            {
+                std::int16_t sample;
+                std::memcpy(&sample, data.data() + i, sizeof(sample));
+                sample = static_cast<std::int16_t>(louder(sample / 32768.f) * 32767.f);
+                std::memcpy(data.data() + i, &sample, sizeof(sample));
+            }
+        else if (type == SampleType_UInt8)
+            for (char& byte : data)
+                byte = static_cast<char>(
+                    static_cast<int>(louder((static_cast<unsigned char>(byte) - 128) / 128.f) * 127.f) + 128);
+        else if (type == SampleType_Float32)
+            for (std::size_t i = 0; i + 3 < data.size(); i += 4)
+            {
+                float sample;
+                std::memcpy(&sample, data.data() + i, sizeof(sample));
+                sample = louder(sample);
+                std::memcpy(data.data() + i, &sample, sizeof(sample));
+            }
+    }
 
     static ALenum getALFormat(ChannelConfig chans, SampleType type)
     {
@@ -1048,6 +1081,9 @@ namespace MWSound
             format = getALFormat(chans, type);
             if (format)
                 decoder->readAll(data);
+            // OpenAL cannot play a source above full volume, so the gain goes into the samples.
+            if (fname.value().starts_with("sound/warband/"))
+                amplify(data, type, 1.5f);
         }
         catch (std::exception& e)
         {

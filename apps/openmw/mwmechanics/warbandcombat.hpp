@@ -47,6 +47,12 @@ namespace MWMechanics::Warband
     // Running is never slower than at this Speed; sprinting adds the bonus on top.
     constexpr float runSpeedFloor = 60.f;
     constexpr float sprintSpeedBonus = 100.f;
+    // A sneaking run moves at this share of an upright run.
+    constexpr float sneakRunShare = 0.8f;
+    constexpr float sneakRunStepCap = 2.5f;
+    // Added unseen to the player's Sneak while crouched still, or at a sneaking walk.
+    constexpr int sneakStillBonus = 40;
+    constexpr int sneakWalkBonus = 20;
     // NPCs sprint to close a gap to their opponent wider than this.
     constexpr float npcSprintDistance = 600.f;
     // Sprinting tires this many times as fast as running.

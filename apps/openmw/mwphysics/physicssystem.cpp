@@ -63,6 +63,7 @@
 #include "../mwmechanics/brutalstamina.hpp"
 #include "../mwmechanics/creaturestats.hpp"
 #include "../mwmechanics/npcstats.hpp"
+#include "../mwmechanics/warbandcombat.hpp"
 #include "../mwmechanics/character.hpp"
 #include "../mwmechanics/damagesourcetype.hpp"
 #include "../mwbase/mechanicsmanager.hpp"
@@ -185,6 +186,10 @@ namespace
         const int jumpMode = (!isPlayer || !game.mBrutalEnabled || !game.mBrutalStamina)
             ? 2
             : game.mBrutalStaminaJump.get();
+        // Warband Movement: a jump out of a sprint costs as much more as the sprint does.
+        const float jumpCostFactor = ptr.getClass().getCreatureStats(ptr).mWarbandSprinting
+            ? MWMechanics::Warband::sprintFatigueFactor
+            : 1.f;
         if (!godMode && jumpMode == 1)
         {
             auto& stats = ptr.getClass().getCreatureStats(ptr);
@@ -198,7 +203,7 @@ namespace
                 const float normalizedEncumbrance = std::clamp(ptr.getClass().getNormalizedEncumbrance(ptr), 0.f, 1.f);
                 const float acrobatics = ptr.getClass().getSkill(ptr, ESM::Skill::Acrobatics);
                 const float cost = std::max(0.f, fatigue.getBase())
-                    * MWMechanics::BrutalStamina::jumpFraction(acrobatics, normalizedEncumbrance);
+                    * MWMechanics::BrutalStamina::jumpFraction(acrobatics, normalizedEncumbrance) * jumpCostFactor;
                 if (fatigue.getCurrent() > 0.f)
                 {
                     fatigue.setCurrent(std::max(0.f, fatigue.getCurrent() - cost));
@@ -215,7 +220,8 @@ namespace
             const float fFatigueJumpBase = gmst.find("fFatigueJumpBase")->mValue.getFloat();
             const float fFatigueJumpMult = gmst.find("fFatigueJumpMult")->mValue.getFloat();
             const float normalizedEncumbrance = std::min(1.f, ptr.getClass().getNormalizedEncumbrance(ptr));
-            const float fatigueDecrease = fFatigueJumpBase + normalizedEncumbrance * fFatigueJumpMult;
+            const float fatigueDecrease
+                = (fFatigueJumpBase + normalizedEncumbrance * fFatigueJumpMult) * jumpCostFactor;
             MWMechanics::DynamicStat<float> fatigue = ptr.getClass().getCreatureStats(ptr).getFatigue();
             fatigue.setCurrent(fatigue.getCurrent() - fatigueDecrease);
             ptr.getClass().getCreatureStats(ptr).setFatigue(fatigue);
@@ -4261,6 +4267,15 @@ namespace MWPhysics
         , mWaterCollision(waterCollision)
         , mSkipCollisionDetection(!actor.getCollisionMode())
         , mIsPlayer(isPlayer)
+        // Jump magic keeps Morrowind's long leaps.
+        , mCapAirSpeed(isPlayer && MWMechanics::Warband::movement()
+              && actor.getPtr()
+                      .getClass()
+                      .getCreatureStats(actor.getPtr())
+                      .getMagicEffects()
+                      .getOrDefault(ESM::MagicEffect::Jump)
+                      .getMagnitude()
+                  <= 0.f)
     {
         if (mBrutalSliding)
             mMovement.z() = 0.f;

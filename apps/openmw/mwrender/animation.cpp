@@ -1537,9 +1537,7 @@ namespace MWRender
             && (polearm || kfname.starts_with("animations/brutal_fp_dagger/"));
         animsrc->mImportedDaggerArms = importedFamily && kfname.starts_with("animations/brutal_fp_dagger/");
         animsrc->mImportedPairedArms = paired;
-        // Warband's bow shot is timed like Morrowind's only through this, for the string.
-        animsrc->mImportedBow
-            = kfname.starts_with("animations/brutal_fp_bow/") || kfname.ends_with("/warband.kf");
+        animsrc->mImportedBow = kfname.starts_with("animations/brutal_fp_bow/");
         animsrc->mWarband = kfname.ends_with("/warband.kf") || kfname.ends_with("/warband_katana.kf");
         if (Settings::game().mSmoothAnimTransitions || importedNpc || importedFamily)
         {

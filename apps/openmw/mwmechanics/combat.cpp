@@ -1398,7 +1398,7 @@ namespace MWMechanics
     {
         if (!Warband::balancing() || !actor.getClass().isNpc() || !actor.getClass().hasInventoryStore(actor))
             return 0.f;
-        const auto& inventory = actor.getClass().getInventoryStore(actor);
+        auto& inventory = actor.getClass().getInventoryStore(actor);
         const auto right = inventory.getSlot(MWWorld::InventoryStore::Slot_CarriedRight);
         if (right == inventory.end() || right->getType() != ESM::Weapon::sRecordId
             || getWeaponType(right->get<ESM::Weapon>()->mBase->mData.mType)->mWeaponClass != ESM::WeaponType::Melee)

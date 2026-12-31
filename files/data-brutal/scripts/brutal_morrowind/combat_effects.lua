@@ -141,11 +141,29 @@ interface.pickRandomArmor = function(actor)
     return item
 end
 
--- A blow that killed and cut: its attacker may answer with slow motion.
+-- A blow that killed and cut: its attacker may answer with slow motion, but only once the
+-- cut has actually been made.
+local slowKill
 local function announceDismemberKill(attack)
     local attacker = attack and attack.attacker
     if attacker and attacker:isValid() and types.Player.objectIsInstance(attacker) then
-        attacker:sendEvent('BrutalDismemberKill', {target = self.object})
+        slowKill = {attacker = attacker, age = 0, frames = 0}
+    end
+end
+
+local function updateSlowKill(dt)
+    if not slowKill then return end
+    slowKill.age = slowKill.age + dt
+    if headDone or torsoDone or confirmedLimbMask ~= 0 then
+        -- One more frame, so the parts are on screen before time slows.
+        slowKill.frames = slowKill.frames + 1
+        if slowKill.frames < 2 then return end
+        if slowKill.attacker:isValid() then
+            slowKill.attacker:sendEvent('BrutalDismemberKill', {target = self.object})
+        end
+        slowKill = nil
+    elseif slowKill.age > 3 then
+        slowKill = nil -- The cut was never made.
     end
 end
 
@@ -482,6 +500,7 @@ return {
             end
             if corpseCutCooldown > 0 then corpseCutCooldown = math.max(0, corpseCutCooldown - dt) end
             confirmCuts()
+            updateSlowKill(dt)
             headCutPoseWait = math.max(0, headCutPoseWait-dt)
             if headDone and headCutPoseWait==0 and type(types.Actor.getHeadCutPoseData)=='function' then
                 local pose = types.Actor.getHeadCutPoseData(self)

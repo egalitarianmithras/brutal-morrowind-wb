@@ -2244,11 +2244,15 @@ namespace MWMechanics
             }
             if (const auto contact = traceWarbandBlade(mPtr, grip, tip, mBladeGrip, mBladeTip, mBladeStruck))
             {
+                mBladeGrip = grip;
+                mBladeTip = tip;
                 finishBladeContact(contact);
                 return;
             }
         }
-        mBladeHasLast = striking;
+        // Kept while drawing back too, so that the first stroke frame sweeps from the frame before
+        // it, however long that frame was.
+        mBladeHasLast = true;
         mBladeGrip = grip;
         mBladeTip = tip;
         if (mBladeLate >= 0.f && (mBladeLate += duration) > Warband::bladeFollowTime)

@@ -14,6 +14,9 @@ local pending = {}
 -- launch a corpse that had long come to rest. Restored saved poses keep the
 -- longer wait, because a loaded scene may need a moment.
 local FRESH_WINDOW = 0.5
+-- A low framerate or a stutter can use up that window in a frame or two, so a cut also gets
+-- this many tries, within the longer limit.
+local FRESH_TRIES, FRESH_LIMIT = 10, 3
 -- Looting or any other equipment change after death never starts a cut or an
 -- impulse that did not happen before: such a request is dropped at once.
 local function equipmentKey(actor)
@@ -116,7 +119,9 @@ return {
                     pending[key]=nil
                 else
                 local fresh=not entry.fromSave
-                if fresh and (entry.age>FRESH_WINDOW or equipmentKey(actor)~=entry.equipment) then
+                local late = entry.age>FRESH_LIMIT
+                    or (entry.age>FRESH_WINDOW and (entry.tries or 0)>=FRESH_TRIES)
+                if fresh and (late or equipmentKey(actor)~=entry.equipment) then
                     entry.decapitate,entry.bisect,entry.limbs=nil,nil,nil
                     entry.velocity=util.vector3(0,0,0)
                 end
@@ -125,7 +130,9 @@ return {
                 if entry.retry<=0 and (not entry.poseOnly or entry.decapitate or entry.bisect or entry.limbs) then
                     -- A moving lethal pose can briefly fail anatomical cut
                     -- clearance. Recheck early without changing any geometry guard.
-                    entry.retry=(entry.decapitate or entry.bisect or entry.limbs) and entry.age<FRESH_WINDOW and 0.025 or 0.2
+                    local cutting = entry.decapitate or entry.bisect or entry.limbs
+                    if cutting then entry.tries = (entry.tries or 0) + 1 end
+                    entry.retry=cutting and (entry.age<FRESH_WINDOW or entry.tries<FRESH_TRIES) and 0.025 or 0.2
                     local state = world.getNpcRagdollState(actor)
                     if not state and entry.fromSave and entry.decapitate and entry.ragdollPose
                         and (entry.headCutPoseData or not entry.limbs) then

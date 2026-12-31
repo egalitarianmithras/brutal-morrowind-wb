@@ -3035,7 +3035,12 @@ namespace MWMechanics
         const osg::Vec3f eye = getMeleeAim(actor).first;
         constexpr int coverMask = MWPhysics::CollisionType_World | MWPhysics::CollisionType_Door
             | MWPhysics::CollisionType_HeightMap | MWPhysics::CollisionType_Dynamic;
+        // Walls and objects only come between a weapon and its target with "Weapon recoil from
+        // walls" on.
+        const bool walls = Settings::game().mBrutalWallBounce;
         const auto uncovered = [&](const osg::Vec3f& point, const MWWorld::Ptr& target) {
+            if (!walls)
+                return true;
             const auto cover = world->getRayCasting()->castRay(eye, point, { target }, {}, coverMask);
             return !cover.mHit || (cover.mHitPos - eye).length() + .05f >= (point - eye).length();
         };
@@ -3069,11 +3074,39 @@ namespace MWMechanics
                         return BladeContact{ target, point, -1 };
                 }
             }
-            MWPhysics::RayCastingResult ray;
-            if (world->castRenderingRay(ray, from, to, true, false, self, true) && !ray.mHitObject.isEmpty()
-                && std::find(targets.begin(), targets.end(), ray.mHitObject) != targets.end()
-                && uncovered(ray.mHitPos, ray.mHitObject))
-                return BladeContact{ ray.mHitObject, ray.mHitPos, ray.mHitPart };
+            // The mesh ray is costly: cast it only where the stroke comes near a target.
+            const osg::Vec3f span = to - from;
+            const bool close = std::any_of(targets.begin(), targets.end(), [&](const MWWorld::Ptr& target) {
+                const osg::Vec3f half = world->getHalfExtents(target);
+                const osg::Vec3f centre = target.getRefData().getPosition().asVec3() + osg::Vec3f(0, 0, half.z());
+                const float along = span.length2() > 0.f
+                    ? std::clamp((centre - from) * span / span.length2(), 0.f, 1.f) : 0.f;
+                return (from + span * along - centre).length() <= std::max({ 100.f, 2.f * half.x(),
+                    2.f * half.y(), 1.5f * half.z() });
+            });
+            if (!close)
+                return std::nullopt;
+            // Whatever else the ray meets first (scenery, a corpse, a bystander) is passed over.
+            osg::Vec3f direction = span;
+            if (direction.normalize() < 1e-3f)
+                return std::nullopt;
+            osg::Vec3f start = from;
+            for (int pass = 0; pass < 6; ++pass)
+            {
+                MWPhysics::RayCastingResult ray;
+                if (!world->castRenderingRay(ray, start, to, true, false, self, true))
+                    break;
+                if (!ray.mHitObject.isEmpty()
+                    && std::find(targets.begin(), targets.end(), ray.mHitObject) != targets.end())
+                {
+                    if (uncovered(ray.mHitPos, ray.mHitObject))
+                        return BladeContact{ ray.mHitObject, ray.mHitPos, ray.mHitPart };
+                    break;
+                }
+                start = ray.mHitPos + direction * 2.f;
+                if ((to - start) * direction <= 0.f)
+                    break;
+            }
             return std::nullopt;
         };
         // A shield counts when the weapon reaches it before anyone's body.
@@ -3098,21 +3131,37 @@ namespace MWMechanics
             return BladeContact{ holder, point, ESM::PRT_Shield };
         };
 
-        // Fill in between frames, so that a fast swing cannot pass through anyone.
+        // Fill in between frames, so that a fast swing cannot pass through anyone: the weapon
+        // turns from where it was to where it is, its end following an arc.
         const float travel = std::max((tip - lastTip).length(), (grip - lastGrip).length());
-        const int steps = std::clamp(static_cast<int>(std::ceil(travel / 20.f)), 1, 5);
+        const int steps = std::clamp(static_cast<int>(std::ceil(travel / 15.f)), 1, 12);
+        const osg::Vec3f lastBlade = lastTip - lastGrip;
+        const osg::Vec3f blade = tip - grip;
+        osg::Quat turn;
+        turn.makeRotate(lastBlade, blade);
+        const osg::Vec3f forward
+            = osg::Quat(actor.getRefData().getPosition().rot[2], osg::Vec3f(0, 0, -1)) * osg::Vec3f(0, 1, 0);
         osg::Vec3f fromGrip = lastGrip;
         osg::Vec3f fromTip = lastTip;
         for (int step = 1; step <= steps; ++step)
         {
             const float share = static_cast<float>(step) / steps;
             const osg::Vec3f toGrip = lastGrip + (grip - lastGrip) * share;
-            const osg::Vec3f toTip = lastTip + (tip - lastTip) * share;
-            // Along the weapon beyond the hand, then the paths its outer half took.
-            if (auto contact = strike(toGrip + (toTip - toGrip) * 0.25f, toTip))
+            osg::Quat part;
+            part.slerp(share, osg::Quat(), turn);
+            osg::Vec3f direction = part * lastBlade;
+            direction.normalize();
+            const osg::Vec3f toTip
+                = toGrip + direction * (lastBlade.length() + (blade.length() - lastBlade.length()) * share);
+            // Along the weapon from the hand, then the paths its length took.
+            if (auto contact = strike(toGrip, toTip))
                 return contact;
-            for (const float along : { 0.5f, 0.75f, 1.f })
+            for (const float along : { 0.25f, 0.5f, 0.75f, 1.f })
                 if (auto contact = strike(fromGrip + (fromTip - fromGrip) * along, toGrip + (toTip - toGrip) * along))
+                    return contact;
+            // Someone standing inside the reach of the arm is struck by it.
+            if ((toGrip - actorPos) * forward > 0.f)
+                if (auto contact = strike(osg::Vec3f(actorPos.x(), actorPos.y(), toGrip.z()), toGrip))
                     return contact;
             fromGrip = toGrip;
             fromTip = toTip;

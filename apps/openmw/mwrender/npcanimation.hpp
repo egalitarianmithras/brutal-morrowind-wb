@@ -801,6 +801,8 @@ namespace MWRender
         osg::Group* getArrowBone() override;
         osg::Node* getWeaponNode() override;
         bool getWeaponSegment(osg::Vec3f& grip, osg::Vec3f& tip);
+        // A fist or a foot as a weapon: from halfway along the limb to just past its end.
+        bool getLimbSegment(std::string_view middle, std::string_view end, osg::Vec3f& from, osg::Vec3f& to) const;
         void slidePolearmGrip();
         Resource::ResourceSystem* getResourceSystem() override;
 

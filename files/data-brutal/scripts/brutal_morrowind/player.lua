@@ -13,6 +13,7 @@ local I = require('openmw.interfaces')
 local settings = require('scripts.brutal_morrowind.settings')
 local C = require('scripts.brutal_morrowind.config')
 local cooldown, windup = 0, nil
+local kickContactWait = 0
 local activeKick, activeKickSpeed
 
 -- Bullet time: during the finisher's slow motion the kick keeps real-time speed,
@@ -205,6 +206,10 @@ local function canKick()
         and types.Actor.canMove(self) and not types.Actor.isSwimming(self)
 end
 
+local function warbandKicks()
+    return types.Actor.getWarbandKickCost ~= nil and types.Actor.getWarbandKickCost(self) ~= nil
+end
+
 local function tryKick()
     if not settings.get('kickEnabled') then
         lastResult = 'disabled'
@@ -225,12 +230,23 @@ local function tryKick()
     if cooldown > 0 then lastResult = 'cooldown'; return false, lastResult end
     -- Dark Messiah refuses a kick below its stamina reserve; the cost is paid on impact.
     local fatigue = types.Actor.stats.dynamic.fatigue(self)
-    if types.Actor.isAttackExhausted(self) or (settings.get('staminaCombat') and fatigue.current < fatigue.base * C.kickStaminaNeeded / C.staminaMax) then
+    if not warbandKicks() and (types.Actor.isAttackExhausted(self) or (settings.get('staminaCombat') and fatigue.current < fatigue.base * C.kickStaminaNeeded / C.staminaMax)) then
         lastResult = 'exhausted'
         ui.showMessage('Too exhausted to kick')
         return false, lastResult
     end
+    -- Warband: a kick costs a jump's fatigue as it starts, needs a fifth of full fatigue and
+    -- waits for an attack to finish.
+    local warbandCost = types.Actor.getWarbandKickCost and types.Actor.getWarbandKickCost(self)
+    if warbandCost then
+        if not types.Actor.getWarbandKickReady(self) then
+            lastResult = 'exhausted'
+            return false, lastResult
+        end
+        fatigue.current = math.max(0, fatigue.current - warbandCost)
+    end
     cooldown, windup, lastResult = C.cooldown, C.windup, 'windup'
+    kickContactWait = 0
     kickVisualTarget = nil
     kickVisualSeq = kickVisualSeq + 1
     local visualSeq = kickVisualSeq
@@ -276,6 +292,8 @@ end
 
 -- Stamina for a kick that landed: Dark Messiah's stamina_kick_npc or stamina_kick_all.
 local function payKick(units)
+    -- A Warband kick was paid for when it started.
+    if types.Actor.getWarbandKickCost and types.Actor.getWarbandKickCost(self) then return end
     if not settings.get('staminaCombat') then return end
     local fatigue = types.Actor.stats.dynamic.fatigue(self)
     fatigue.current = math.max(0, fatigue.current - fatigue.base * units / C.staminaMax)
@@ -285,7 +303,7 @@ end
 -- Only the slide requests an unconditional ordinary knockdown on level ground.
 -- Slide stamina and exhaustion are enforced up front when entering the slide.
 local function strikeActor(target, direction, slide, chargeStamina)
-    if not slide and types.Actor.isAttackExhausted(self) then return false end
+    if not slide and not warbandKicks() and types.Actor.isAttackExhausted(self) then return false end
     if not slide or chargeStamina then payKick(C.kickStaminaNpc) end
     local superKickId
     -- A slide only trips; its adrenaline is reserved for the sword finisher.
@@ -484,12 +502,27 @@ local function update(dt)
             end
             -- Recheck before every contact path, including props and corpses.
             -- The reserve can disappear after a healthy windup has started.
-            if types.Actor.isAttackExhausted(self) then
+            if not warbandKicks() and types.Actor.isAttackExhausted(self) then
                 kickVisualTarget = nil
                 lastResult = 'exhausted'
                 return
             end
             local target, direction = chooseTarget()
+            if types.Actor.getWarbandKickCost and types.Actor.getWarbandKickCost(self) then
+                -- Only a foot that has touched someone strikes them.
+                local contact = types.Actor.getWarbandKickContact(self)
+                if contact and contact:isValid() and not types.Actor.isDead(contact) then
+                    local offset = contact.position - self.position
+                    target, direction = contact, util.vector3(offset.x, offset.y, 0):normalize()
+                elseif target and kickContactWait < C.contactWait and activeKick then
+                    -- The leg is still on its way.
+                    kickContactWait = kickContactWait + kickDt
+                    windup = 0.001
+                    return
+                else
+                    target = nil
+                end
+            end
             local propTarget
             if not target and physicsAvailable and settings.get('dynamicProps') then
                 propTarget = choosePropTarget(direction)

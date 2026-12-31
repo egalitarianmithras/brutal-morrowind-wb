@@ -3,6 +3,7 @@ local self = require('openmw.self')
 local types = require('openmw.types')
 local ui = require('openmw.ui')
 local util = require('openmw.util')
+local settings = require('scripts.brutal_morrowind.settings')
 
 local names = { [0] = 'UP', [1] = 'DOWN', [2] = 'LEFT', [3] = 'RIGHT' }
 local element = nil
@@ -32,7 +33,10 @@ end
 
 local function onFrame()
     local value = types.Actor.getWarbandDirection(self)
-    if not value or types.Actor.getStance(self) ~= types.Actor.STANCE.Weapon then
+    local held = types.Actor.getEquipment(self, types.Actor.EQUIPMENT_SLOT.CarriedRight)
+    local tool = held and (types.Lockpick.objectIsInstance(held) or types.Probe.objectIsInstance(held))
+    if not value or tool or not settings.get('directionAssist')
+        or types.Actor.getStance(self) ~= types.Actor.STANCE.Weapon then
         show('')
     elseif value >= 10 then
         show('BLOCK ' .. names[value - 10])

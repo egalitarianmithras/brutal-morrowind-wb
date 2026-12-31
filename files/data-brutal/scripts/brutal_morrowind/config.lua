@@ -22,6 +22,7 @@ return {
     -- sweeping the floor at 0.292-0.333s). Trigger slightly ahead of visual boot
     -- contact to absorb Lua/physics frame latency so targets launch right on impact.
     windup = 0.27,
+    contactWait = 0.35, -- Warband: how much longer the foot has to reach its target
     lowWindup = 0.28,
     -- mm_player_minangle_to_medium_kick: looking down this far plays the low kick.
     lowKickPitch = math.rad(50),

@@ -1333,6 +1333,60 @@ namespace MWMechanics
         return MWBase::Environment::get().getSoundManager()->playSound3D(source, file, 1.f, 1.f) != nullptr;
     }
 
+    bool carriesUsableShield(const MWWorld::Ptr& actor)
+    {
+        if (!actor.getClass().isActor() || !actor.getClass().hasInventoryStore(actor))
+            return false;
+        const auto& inventory = actor.getClass().getInventoryStore(actor);
+        const auto left = inventory.getSlot(MWWorld::InventoryStore::Slot_CarriedLeft);
+        if (left == inventory.end() || left->getType() != ESM::Armor::sRecordId)
+            return false;
+        const auto right = inventory.getSlot(MWWorld::InventoryStore::Slot_CarriedRight);
+        return !(actor.getClass().getCreatureStats(actor).getDrawState() == DrawState::Weapon
+            && right != inventory.end() && right->getType() == ESM::Weapon::sRecordId
+            && Warband::occupiesBothHands(right->get<ESM::Weapon>()->mBase->mData.mType));
+    }
+
+    bool shieldFatigueLeft(const MWWorld::Ptr& actor)
+    {
+        if (!Warband::balancing())
+            return true;
+        if (actor == getPlayer() && MWBase::Environment::get().getWorld()->getGodModeState())
+            return true;
+        const auto& fatigue = actor.getClass().getCreatureStats(actor).getFatigue();
+        return fatigue.getCurrent() >= fatigue.getModified() * Warband::shieldMinFatigue;
+    }
+
+    // A shield block costs what Warband Combat Balancing says, in place of any other block cost.
+    static void drainShield(const MWWorld::Ptr& blocker, float fatigueBefore, float damage)
+    {
+        if (blocker == getPlayer() && MWBase::Environment::get().getWorld()->getGodModeState())
+            return;
+        CreatureStats& stats = blocker.getClass().getCreatureStats(blocker);
+        auto fatigue = stats.getFatigue();
+        fatigue.setCurrent(std::max(0.f,
+            fatigueBefore - Warband::shieldDrain(damage, blocker.getClass().getSkill(blocker, ESM::Skill::Block))));
+        stats.setFatigue(fatigue);
+    }
+
+    float warbandJumpCost(const MWWorld::Ptr& actor)
+    {
+        const CreatureStats& stats = actor.getClass().getCreatureStats(actor);
+        const float scale
+            = Warband::agilityFatigueScale(stats.getAttribute(ESM::Attribute::Agility).getModified());
+        const float encumbrance = std::clamp(actor.getClass().getNormalizedEncumbrance(actor), 0.f, 1.f);
+        const auto& game = Settings::game();
+        if (actor == getPlayer() && game.mBrutalEnabled && game.mBrutalStamina && game.mBrutalStaminaJump.get() == 1)
+            return scale * std::max(0.f, stats.getFatigue().getBase())
+                * BrutalStamina::jumpFraction(actor.getClass().getSkill(actor, ESM::Skill::Acrobatics), encumbrance);
+        if (actor == getPlayer() && game.mBrutalEnabled && game.mBrutalStamina && game.mBrutalStaminaJump.get() != 2)
+            return 0.f;
+        const auto& gmst = MWBase::Environment::get().getESMStore()->get<ESM::GameSetting>();
+        return scale
+            * (gmst.find("fFatigueJumpBase")->mValue.getFloat()
+                + encumbrance * gmst.find("fFatigueJumpMult")->mValue.getFloat());
+    }
+
     bool warbandCanParry(const MWWorld::Ptr& actor)
     {
         if (!actor.getClass().hasInventoryStore(actor))
@@ -1349,8 +1403,15 @@ namespace MWMechanics
     bool blockMeleeAttack(const MWWorld::Ptr& attacker, const MWWorld::Ptr& blocker, const MWWorld::Ptr& weapon,
         float damage, float attackStrength, const osg::Vec3f& hitPosition, int contactPart, bool brutalPowered)
     {
+        const bool shielded = Warband::balancing() && carriesUsableShield(blocker);
+        if (shielded && !shieldFatigueLeft(blocker))
+            return false;
+        const float fatigueBefore
+            = shielded ? blocker.getClass().getCreatureStats(blocker).getFatigue().getCurrent() : 0.f;
         const bool blocked = resolveMeleeBlock(
             attacker, blocker, weapon, damage, attackStrength, hitPosition, contactPart, brutalPowered);
+        if (blocked && shielded && !blocker.getClass().getCreatureStats(blocker).mBrutalParry)
+            drainShield(blocker, fatigueBefore, damage);
         if (blocked && Warband::enabled() && !attacker.isEmpty() && attacker.getClass().isNpc())
             attacker.getClass().getCreatureStats(attacker).mWarbandRecoil
                 = blocker.getClass().getCreatureStats(blocker).mBrutalParry ? 2 : 1;
@@ -1933,10 +1994,11 @@ namespace MWMechanics
             const auto& stats = blocker.getClass().getCreatureStats(blocker);
             const auto& inventory = blocker.getClass().getInventoryStore(blocker);
             const auto shield = inventory.getSlot(MWWorld::InventoryStore::Slot_CarriedLeft);
-            return !stats.isDead() && shield != inventory.end() && shield->getType() == ESM::Armor::sRecordId;
+            return !stats.isDead() && shield != inventory.end() && shield->getType() == ESM::Armor::sRecordId
+                && shieldFatigueLeft(blocker);
         }
 
-        ProjectileOutcome blockProjectile(const MWWorld::Ptr& attacker, const MWWorld::Ptr& blocker,
+        ProjectileOutcome blockProjectileUnpaid(const MWWorld::Ptr& attacker, const MWWorld::Ptr& blocker,
             const MWWorld::Ptr& projectile, float damage,
             const std::pair<osg::Vec3f, osg::Vec3f>* flight, bool shieldHit)
         {
@@ -2019,6 +2081,22 @@ namespace MWMechanics
                 stats.mBrutalBlockImpact = true;
                 blocker.getClass().skillUsageSucceeded(blocker, ESM::Skill::Block, ESM::Skill::Block_Success);
             }
+            return outcome;
+        }
+
+        ProjectileOutcome blockProjectile(const MWWorld::Ptr& attacker, const MWWorld::Ptr& blocker,
+            const MWWorld::Ptr& projectile, float damage,
+            const std::pair<osg::Vec3f, osg::Vec3f>* flight, bool shieldHit)
+        {
+            const bool shielded = Warband::balancing() && carriesUsableShield(blocker);
+            if (shielded && !shieldFatigueLeft(blocker))
+                return ProjectileOutcome::Body;
+            const float fatigueBefore
+                = shielded ? blocker.getClass().getCreatureStats(blocker).getFatigue().getCurrent() : 0.f;
+            const auto outcome = blockProjectileUnpaid(attacker, blocker, projectile, damage, flight, shieldHit);
+            if (shielded && outcome != ProjectileOutcome::Body
+                && !blocker.getClass().getCreatureStats(blocker).mBrutalParry)
+                drainShield(blocker, fatigueBefore, damage);
             return outcome;
         }
     }
@@ -2499,7 +2577,8 @@ namespace MWMechanics
             const float fraction = BrutalStamina::ordinarySwingFraction(stamina, weight,
                 stats.mBrutalFastStrike, attackStrength,
                 MWBase::Environment::get().getWorld()->getTimeManager()->getSimulationTime());
-            stamina.mSwingCost = blockStaminaCost(fatigue, fraction);
+            stamina.mSwingCost = blockStaminaCost(fatigue, fraction)
+                * Warband::agilityFatigueScale(stats.getAttribute(ESM::Attribute::Agility).getModified());
             fatigue.setCurrent(std::max(0.f, fatigue.getCurrent() - stamina.mSwingCost));
             stats.setFatigue(fatigue);
             if (fatigue.getCurrent() <= 0.f)
@@ -2510,6 +2589,7 @@ namespace MWMechanics
             float fatigueLoss = fFatigueAttackBase + normalizedEncumbrance * fFatigueAttackMult;
             if (!weapon.isEmpty())
                 fatigueLoss += weapon.getClass().getWeight(weapon) * attackStrength * fWeaponFatigueMult;
+            fatigueLoss *= Warband::agilityFatigueScale(stats.getAttribute(ESM::Attribute::Agility).getModified());
             fatigue.setCurrent(fatigue.getCurrent() - fatigueLoss);
             stats.setFatigue(fatigue);
         }
@@ -2892,7 +2972,8 @@ namespace MWMechanics
     }
 
     std::optional<BladeContact> traceWarbandBlade(const MWWorld::Ptr& actor, const osg::Vec3f& grip,
-        const osg::Vec3f& tip, const osg::Vec3f& lastGrip, const osg::Vec3f& lastTip)
+        const osg::Vec3f& tip, const osg::Vec3f& lastGrip, const osg::Vec3f& lastTip,
+        const std::vector<MWWorld::Ptr>& struck)
     {
         MWBase::World* world = MWBase::Environment::get().getWorld();
         const osg::Vec3f actorPos = actor.getRefData().getPosition().asVec3();
@@ -2906,6 +2987,7 @@ namespace MWMechanics
             actor.getClass().getCreatureStats(actor).getAiSequence().getCombatTargets(targets);
         std::erase_if(targets, [&](const MWWorld::Ptr& target) {
             return target == actor || target.getClass().getCreatureStats(target).isDead()
+                || std::find(struck.begin(), struck.end(), target) != struck.end()
                 || (target.getRefData().getPosition().asVec3() - actorPos).length() > nearby;
         });
         if (targets.empty())
@@ -2934,10 +3016,11 @@ namespace MWMechanics
             {
                 if (target != getPlayer())
                     continue;
-                // The player has no body to meet in first person: use an upright capsule.
+                // The player has no body to meet in first person: use an upright capsule, as wide
+                // as a body however narrow the collision shape is.
                 const osg::Vec3f base = target.getRefData().getPosition().asVec3();
                 const osg::Vec3f half = world->getHalfExtents(target);
-                const float radius = half.y() + 3.f;
+                const float radius = std::max(half.y() + 3.f, half.z() * 0.35f);
                 for (int i = 0; i <= 8; ++i)
                 {
                     const osg::Vec3f point = from + (to - from) * (i / 8.f);

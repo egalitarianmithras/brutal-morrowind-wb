@@ -2698,6 +2698,8 @@ namespace MWRender
             return;
         *state->second.mTime = time;
         state->second.mSpeedMult = 0.f;
+        state->second.mHeld = true;
+        state->second.mPlaying = true;
     }
 
     bool Animation::isPlaying(std::string_view groupname) const
@@ -3218,7 +3220,7 @@ namespace MWRender
         while (stateiter != mStates.end())
         {
             AnimState& state = stateiter->second;
-            if (mPlayScriptedOnly && !state.mPriority.contains(MWMechanics::Priority_Scripted))
+            if (state.mHeld || (mPlayScriptedOnly && !state.mPriority.contains(MWMechanics::Priority_Scripted)))
             {
                 ++stateiter;
                 continue;

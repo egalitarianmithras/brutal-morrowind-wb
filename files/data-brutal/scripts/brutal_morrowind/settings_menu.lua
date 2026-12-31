@@ -85,6 +85,7 @@ local options={setting('enabled','checkbox'),setting('allowThirdPerson','checkbo
     setting('warbandRunRate','warbandSlider',{min=40,max=100,step=5}),
     setting('warbandSoundVolume','warbandSlider',{min=0,max=300,step=5}),
     setting('warbandKatanaAnimations','checkbox'),
+    setting('directionAssist','checkbox'),
     setting('warbandMovement','checkbox'),
     setting('guaranteedHits','checkbox'),
     setting('brokenEquipment','checkbox'),

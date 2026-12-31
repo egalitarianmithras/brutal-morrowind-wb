@@ -183,6 +183,7 @@ namespace MWRender
 
             std::shared_ptr<float> mTime = std::make_shared<float>(0.0f);
             float mSpeedMult = 1;
+            bool mHeld = false; // Posed by hand (setGroupTime): the clock neither runs nor loops.
 
             bool mPlaying = false;
             bool mLoopingEnabled = true;

@@ -72,6 +72,7 @@ local DEFAULTS={
     warbandRunRate=75,
     warbandSoundVolume=100,
     warbandKatanaAnimations=true,
+    directionAssist=true,
     npcAiTweaks=true,
     npcStagger=true,
     woundedNpcs=true,

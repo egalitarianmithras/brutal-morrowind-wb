@@ -7982,6 +7982,23 @@ namespace MWRender
         return true;
     }
 
+    bool NpcAnimation::getLimbSegment(
+        std::string_view middle, std::string_view end, osg::Vec3f& from, osg::Vec3f& to) const
+    {
+        const auto joint = getBoneWorldMatrix(middle);
+        const auto last = getBoneWorldMatrix(end);
+        if (!joint || !last)
+            return false;
+        const osg::Vec3f a = joint->getTrans();
+        const osg::Vec3f b = last->getTrans();
+        osg::Vec3f along = b - a;
+        if (along.normalize() < 1e-3f)
+            return false;
+        from = (a + b) * 0.5f;
+        to = b + along * 9.f;
+        return true;
+    }
+
     osg::Node* NpcAnimation::getWeaponNode()
     {
         const PartHolder* const part = mObjectParts[ESM::PRT_Weapon].get();

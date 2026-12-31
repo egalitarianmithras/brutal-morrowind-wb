@@ -272,6 +272,8 @@ namespace MWMechanics
         // Set only while a weapon contact is being turned into a hit.
         bool mWarbandBladeResolving = false;
         MWWorld::Ptr mWarbandBladeTarget;
+        bool mWarbandSwinging = false; // An attack is animating: no kick until it is over.
+        MWWorld::Ptr mWarbandKickContact; // Whom the kicking foot has touched.
         osg::Vec3f mWarbandBladePoint;
         int mWarbandBladePart = -1;
         int mBrutalAttackKind = 1; // Transient observed stroke: 0 chop, 1 slash, 2 thrust.

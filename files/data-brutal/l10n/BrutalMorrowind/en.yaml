@@ -85,6 +85,8 @@ warbandRunRate: Running step speed
 warbandRunRateDescription: "How fast the feet step when running or sprinting; travel speed is unchanged. Default 75%."
 warbandDirectionSensitivity: Attack direction sensitivity
 warbandDirectionSensitivityDescription: "A quick flick of the view picks the attack or block direction. Higher values need a smaller flick. Default 100%."
+directionAssist: Attack direction assist
+directionAssistDescription: "Shows the chosen attack or block direction under the crosshair."
 warbandKatanaAnimations: Gekokujo katana animations
 warbandKatanaAnimationsDescription: "Katanas and dai-katanas use the Gekokujo Daimyo Edition animations, if you imported them."
 brokenEquipment: Ragdoll broken equipment

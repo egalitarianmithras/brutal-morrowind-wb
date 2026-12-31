@@ -92,6 +92,28 @@ namespace MWMechanics
                 && !isWerewolfNpc(actor) && Settings::game().mDarkMessiahNpcCombat;
         }
 
+        // How far apart (between collision shapes) an NPC can stand and still touch its target.
+        std::optional<float> warbandContactRange(const MWWorld::Ptr& actor, const MWWorld::Ptr& target)
+        {
+            if (!Warband::enabled() || !Settings::game().mBrutalMeleeGeometry || !actor.getClass().isNpc()
+                || !target.getClass().isNpc())
+                return std::nullopt;
+            const auto world = MWBase::Environment::get().getWorld();
+            auto* animation = dynamic_cast<MWRender::NpcAnimation*>(world->getAnimation(actor));
+            if (!animation)
+                return std::nullopt;
+            // From centre to centre: the arm and the target's body, and most of the blade.
+            float apart = 50.f;
+            osg::Vec3f grip, tip;
+            const auto& inventory = actor.getClass().getInventoryStore(actor);
+            const auto right = inventory.getSlot(MWWorld::InventoryStore::Slot_CarriedRight);
+            if (right != inventory.end() && right->getType() == ESM::Weapon::sRecordId
+                && animation->getWeaponSegment(grip, tip))
+                apart = 38.f + 0.6f * (tip - grip).length();
+            return std::max(4.f,
+                apart - world->getHalfExtents(actor).y() - world->getHalfExtents(target).y());
+        }
+
         bool isMeleeWeaponAction(const Action* action, bool ranged)
         {
             return !ranged && action && action->isAttackingOrSpell()
@@ -1738,16 +1760,10 @@ namespace MWMechanics
             rangeAttack = std::min(rangeAttack, thrown ? 180.f : 260.f);
         }
 
-        // Warband weapon contact: come close enough for the blade to arrive.
-        if (!isRangedCombat && weapon && Warband::enabled() && Settings::game().mBrutalMeleeGeometry
-            && target.getClass().isNpc())
-            if (auto* animation = dynamic_cast<MWRender::NpcAnimation*>(
-                    MWBase::Environment::get().getWorld()->getAnimation(actor)))
-            {
-                osg::Vec3f grip, tip;
-                if (animation->getWeaponSegment(grip, tip))
-                    rangeAttack = std::min(rangeAttack, (tip - grip).length() + Warband::bladeArmReach);
-            }
+        // Warband weapon contact: come close enough for the blade or fist to arrive.
+        if (!isRangedCombat && currentAction->isAttackingOrSpell())
+            if (const auto reach = warbandContactRange(actor, target))
+                rangeAttack = std::min(rangeAttack, *reach);
 
         ESM::Position pos = actor.getRefData().getPosition();
         const osg::Vec3f vActorPos(pos.asVec3());
@@ -2133,7 +2149,10 @@ namespace MWMechanics
                 mCombatMove = true;
                 mDmDodgeCooldown = DmDodgeDelay;
             }
-            else if (!unarmed && distToTarget < DmRedZone && !mDmTargetWithdrawing && !mDmClosingForGuardBreak)
+            else if (!unarmed
+                && distToTarget < (warbandContactRange(actor, target) ? std::min(DmRedZone, rangeAttack * 0.25f)
+                                                                      : DmRedZone)
+                && !mDmTargetWithdrawing && !mDmClosingForGuardBreak)
             {
                 // Inside the red zone: step back to the ideal distance if there is floor behind.
                 const int mask = MWPhysics::CollisionType_World | MWPhysics::CollisionType_HeightMap

@@ -249,6 +249,27 @@ namespace MWLua
             // A swing being wound up keeps its direction; otherwise show the one now chosen.
             return stats.getAttackingOrSpell() ? stats.mWarbandAttackDir : stats.mWarbandLookDir;
         };
+        // Warband kicks: nil when Warband combat is off, else the fatigue one costs (that of a jump).
+        actor["getWarbandKickCost"] = [](const SelfObject& self) -> sol::optional<float> {
+            if (!MWMechanics::Warband::enabled())
+                return sol::nullopt;
+            return MWMechanics::warbandJumpCost(self.ptr());
+        };
+        // Whether a kick may start: enough fatigue, and no attack animating.
+        actor["getWarbandKickReady"] = [](const SelfObject& self) {
+            const auto& stats = self.ptr().getClass().getCreatureStats(self.ptr());
+            const auto& fatigue = stats.getFatigue();
+            return !stats.mWarbandSwinging
+                && fatigue.getCurrent() >= fatigue.getModified() * MWMechanics::Warband::kickMinFatigue;
+        };
+        // Whom the kicking foot has touched, if anyone.
+        actor["getWarbandKickContact"] = [](const SelfObject& self) -> sol::optional<LObject> {
+            const auto& stats = self.ptr().getClass().getCreatureStats(self.ptr());
+            if (stats.mWarbandKickContact.isEmpty())
+                return sol::nullopt;
+            return LObject(stats.mWarbandKickContact);
+        };
+
         actor["setStance"] = [](const SelfObject& self, int stance) {
             const MWWorld::Class& cls = self.ptr().getClass();
             if (!cls.isActor())

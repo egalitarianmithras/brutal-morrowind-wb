@@ -738,7 +738,7 @@ namespace MWClass
             MWMechanics::adjustWeaponDamage(damage, weapon, ptr);
             damage *= brutalMultiplier * getCreatureStats(ptr).mBrutalComboMultiplier;
             if (followThroughWeapon)
-                damage *= .5f;
+                damage *= getCreatureStats(ptr).mWarbandBladeResolving ? 1.f : .5f;
             else
                 MWMechanics::reduceWeaponCondition(damage, true, weapon, ptr);
             MWMechanics::resistNormalWeapon(victim, ptr, weapon, damage);

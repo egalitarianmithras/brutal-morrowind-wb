@@ -185,7 +185,15 @@ namespace MWMechanics
 
     // Morrowind Warband: what a melee weapon met while moving from where it was to where it is.
     std::optional<BladeContact> traceWarbandBlade(const MWWorld::Ptr& actor, const osg::Vec3f& grip,
-        const osg::Vec3f& tip, const osg::Vec3f& lastGrip, const osg::Vec3f& lastTip);
+        const osg::Vec3f& tip, const osg::Vec3f& lastGrip, const osg::Vec3f& lastTip,
+        const std::vector<MWWorld::Ptr>& struck = {});
+
+    // Whether the actor holds a shield it could block with, and has the fatigue to (Combat Balancing).
+    bool carriesUsableShield(const MWWorld::Ptr& actor);
+    bool shieldFatigueLeft(const MWWorld::Ptr& actor);
+
+    // The fatigue one jump takes from this actor; a Warband kick costs the same.
+    float warbandJumpCost(const MWWorld::Ptr& actor);
 
     bool friendlyHit(const MWWorld::Ptr& attacker, const MWWorld::Ptr& target, bool complain);
 }

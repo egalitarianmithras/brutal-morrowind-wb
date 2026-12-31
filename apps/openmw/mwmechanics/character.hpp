@@ -439,11 +439,18 @@ namespace MWMechanics
 
         void prepareHit();
         void resolveMeleeHit(std::vector<MeleeFollowThrough>* followThrough = nullptr);
-        void applyMeleeImpact(int attackType);
+        void applyMeleeImpact(int attackType, bool followThrough = false);
         // Morrowind Warband: the weapon is followed through the swing until it meets someone.
         bool usesBladeContact() const;
         void updateBladeContact(float duration);
         void finishBladeContact(const std::optional<BladeContact>& contact);
+        std::vector<MWWorld::Ptr> mBladeStruck; // Whom this swing has already met.
+        bool getBladeSegment(osg::Vec3f& grip, osg::Vec3f& tip);
+        float warbandAttackSpeed(const std::string& attack, bool windup, float vanilla) const;
+        void updateWarbandKick();
+        bool mWarbandWasKicking = false;
+        osg::Vec3f mWarbandFootFrom, mWarbandFootTo;
+        bool mWarbandFootHasLast = false;
         bool mBladeTracking = false;
         bool mBladeHasLast = false;
         float mBladeLate = -1.f; // Time since the swing's hit key, or before it.

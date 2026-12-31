@@ -38,6 +38,51 @@ namespace MWMechanics::Warband
         return Settings::game().mBrutalEnabled && Settings::game().mWarbandMovement;
     }
 
+    // Warband Combat Balancing: blows that connect land, and the weapon, agility and fatigue rules below.
+    inline bool balancing()
+    {
+        return enabled() && Settings::game().mMeleeContactAlwaysHits;
+    }
+
+    constexpr float shieldMinFatigue = 0.1f; // share of full fatigue needed to raise or use a shield
+    constexpr float kickMinFatigue = 0.2f;
+    constexpr float minSwingSeconds = 0.1f;
+
+    // Agility from 50 to 100 takes up to half off what running, jumping and attacking cost.
+    inline float agilityFatigueScale(float agility)
+    {
+        return balancing() ? 1.f - std::clamp(agility - 50.f, 0.f, 50.f) / 100.f : 1.f;
+    }
+
+    // Agility from 100 to 300 takes up to 40% off the time of a windup or a swing.
+    inline float agilityTimeScale(float agility)
+    {
+        return 1.f - 0.4f * std::clamp((agility - 100.f) / 200.f, 0.f, 1.f);
+    }
+
+    inline float windupSeconds(bool shortBlade, float weight, float strength, float fatigueShare, float agility)
+    {
+        float seconds = shortBlade ? 0.8f : 1.f;
+        if (weight > strength)
+            seconds = weight / std::max(strength, 1.f);
+        // Below 40% fatigue the windup slows, to 90% slower with none left.
+        seconds *= 1.f + 0.9f * std::clamp((0.4f - fatigueShare) / 0.4f, 0.f, 1.f);
+        return std::max(minSwingSeconds, seconds * agilityTimeScale(agility));
+    }
+
+    inline float swingSeconds(bool shortBlade, float skill, float agility)
+    {
+        // Weapon skill from 25 to 100 takes up to half off the swing.
+        const float seconds = (shortBlade ? 0.8f : 1.f) * (1.f - 0.5f * std::clamp((skill - 25.f) / 75.f, 0.f, 1.f));
+        return std::max(minSwingSeconds, seconds * agilityTimeScale(agility));
+    }
+
+    // What stopping a blow on the shield costs: its damage, less up to 75% for Block from 25 to 100.
+    inline float shieldDrain(float damage, float blockSkill)
+    {
+        return std::max(0.f, damage) * (1.f - 0.75f * std::clamp((blockSkill - 25.f) / 75.f, 0.f, 1.f));
+    }
+
     // A game setting's value, or the one Warband Movement puts in its place.
     inline float movementValue(float vanilla, float warband)
     {

@@ -41,9 +41,9 @@ local stats = {
 local function grabGroup() return dualGrip and GRAB_DUAL or GRAB_SOLO end
 local function throwGroup() return dualGrip and THROW_DUAL or THROW_SOLO end
 
+-- The grab clips are our own (made by the Warband converter) or an imported set.
 local function useDmAnims()
-    return settings.get('firstPersonAnimations') == 'darkMessiah'
-        and animation.hasGroup(self, grabGroup())
+    return animation.hasGroup(self, grabGroup())
         and animation.hasGroup(self, throwGroup())
 end
 

@@ -750,9 +750,10 @@ def stances(timeline, first_person=False, classes=CLASSES):
                                             arms=STANCES[suffix] if suffix == 'kt' else None)
             loop(timeline, f'turn{way}{suffix}', start, length)
     for suffix in classes:
-        # Warband's jump spreads the arms wide; a drawn weapon's stance covers them.
+        # Warband's jump spreads the arms wide. With one hand on a weapon (or none) they stay so, as
+        # with nothing drawn; a grip with both hands is held by its stance.
         start, (up, air, land) = timeline.add(['jump', 'jump_loop', 'jump_end'], level=True,
-                                              arms=None if suffix in ('', 'hh') else STANCES[suffix])
+                                              arms=None if suffix in ('', 'hh', '1h', 'kt') else STANCES[suffix])
         for name, at in (('start', 0), ('loop start', up), ('loop stop', up + air), ('stop', up + air + land)):
             timeline.key(start + at, f'jump{suffix}: {name}')
 
@@ -885,6 +886,129 @@ def kick(timeline):
 CHOP_HOLD = 3.5
 
 
+# Our own first-person grab, hold and throw. The engine places the held object between the hands
+# and turns a held head to face the player, so only the arms are posed here: wrist places are
+# measured from the head (right, forward, up), and fingers point ahead.
+HAND_POSES = {
+    # name: (right wrist, right palm facing, left wrist, left palm facing); None leaves it down.
+    'reach_solo': ((7, 40, -34), (-0.4, 0, -1), None, None),
+    'hold_solo': ((11, 29, -23), (-0.35, 0, 1), None, None),
+    'raise_solo': ((17, 10, -1), (-0.3, 1, 0.3), None, None),
+    'throw_solo': ((8, 42, -12), (-0.2, 0.2, -1), None, None),
+    'reach_dual': ((13, 38, -34), (-1, 0, 0), (-13, 38, -34), (1, 0, 0)),
+    'hold_dual': ((14, 30, -24), (-1, 0, 0.45), (-14, 30, -24), (1, 0, 0.45)),
+    'raise_dual': ((14, 17, 5), (-1, 0.2, 0.3), (-14, 17, 5), (1, 0.2, 0.3)),
+    'throw_dual': ((10, 42, -10), (-1, 0, -0.3), (-10, 42, -10), (1, 0, -0.3)),
+}
+
+
+def grab(timeline):
+    sk = timeline.skeleton
+    begin = timeline.vanilla.span('idle')[0]
+    idle = timeline.posed('idle')
+    root = timeline.vanilla.translation('Bip01', begin)
+
+    def frame_of(forward, normal):
+        forward = forward / np.linalg.norm(forward)
+        normal = normal - (normal @ forward) * forward
+        normal = normal / np.linalg.norm(normal)
+        return np.column_stack([forward, normal, np.cross(forward, normal)])
+
+    def locals_of(world):
+        result = {}
+        for name in timeline.animated:
+            parent = sk.parent.get(name)
+            base = world.get(parent, sk.rotation.get(parent, np.eye(3)))
+            result[name] = matrix_quat(base.T @ world[name])
+        return result
+
+    def carry(world, names):
+        for name in timeline.animated:
+            if name in names:
+                world[name] = world[sk.parent[name]] @ sk.node[name].rotation
+
+    def posed(spec, lift=0.0):
+        world = dict(idle)
+        for side, target, facing in (('R', spec[0], spec[1]), ('L', spec[2], spec[3])):
+            if target is None:
+                continue
+            upper, fore, hand = (f'Bip01 {side} {part}' for part in ('UpperArm', 'Forearm', 'Hand'))
+            place = timeline.placer(world)
+            # With the arm hanging, the fingers point down and the palm faces the body.
+            fingers = world[hand].T @ (place(f'Bip01 {side} Finger2') - place(hand))
+            palm = world[hand].T @ np.array([-1.0 if side == 'R' else 1.0, 0.0, 0.0])
+            head = place('Bip01 Head')
+            timeline.reach_arm(world, place, side, head + np.array(target, float) + (0.0, 0.0, lift))
+            ahead = np.array([-0.15 if side == 'R' else 0.15, 1.0, 0.1])
+            normal = np.array(facing, float)
+            if abs(normal @ ahead) > 0.9 * np.linalg.norm(normal) * np.linalg.norm(ahead):
+                ahead = np.array([0.0, 0.3, 1.0])  # a palm that faces ahead has its fingers up
+            carried = world[hand]  # as the arm left it
+            world[hand] = frame_of(ahead, normal) @ frame_of(fingers, palm).T
+            # Let the forearm take half of the hand's roll, so that the wrist does not wring.
+            forearm = timeline.placer(world)
+            axis = forearm(hand) - forearm(fore)
+            axis = axis / np.linalg.norm(axis)
+            was, now = carried @ palm, world[hand] @ palm
+            was, now = was - (was @ axis) * axis, now - (now @ axis) * axis
+            roll = np.arctan2(np.cross(was, now) @ axis, was @ now) / 2
+            cross = np.array([[0, -axis[2], axis[1]], [axis[2], 0, -axis[0]], [-axis[1], axis[0], 0]])
+            world[fore] = (np.eye(3) + np.sin(roll) * cross + (1 - np.cos(roll)) * cross @ cross) @ world[fore]
+            carry(world, {n for n in timeline.animated if n.startswith(f'Bip01 {side} Finger')})
+        return locals_of(world)
+
+    down = locals_of(idle)
+
+    def section(steps):
+        """Append poses [(time, pose), ...], easing from each to the next; return the start."""
+        start, end = timeline.clock, steps[-1][0]
+        for i in range(int(round(end * FPS)) + 1):
+            t = min(i / FPS, end)
+            after = next(k for k, (at, _) in enumerate(steps) if at >= t - 1e-6 and k > 0)
+            (t0, a), (t1, b) = steps[after - 1], steps[after]
+            u = (t - t0) / (t1 - t0)
+            u = u * u * (3 - 2 * u)
+            for name in timeline.animated:
+                qa, qb = a[name], b[name] if a[name] @ b[name] >= 0 else -b[name]
+                q = qa * (1 - u) + qb * u
+                q = q / np.linalg.norm(q)
+                track = timeline.rotations[name]
+                if track and track[-1] @ q < 0:
+                    q = -q
+                track.append(q)
+                if name in timeline.shoulders:
+                    parent = sk.parent.get(name)
+                    base = idle.get(parent, sk.rotation.get(parent, np.eye(3)))
+                    timeline.shoulders[name].append(sk.node[name].translation + base.T @ timeline.arm_offset)
+            timeline.held.append(sk.node['Weapon Bone'].translation)
+            timeline.times.append(start + t)
+            timeline.root.append(root)
+        timeline.clock = start + end + 0.2
+        return start
+
+    for size, (pickup, hold, lift, drop), (release, recover, stop) in (
+            ('solo', (0.40, 1.2, 0.20, 0.22), (0.14, 0.72, 1.0)),
+            ('dual', (0.46, 1.4, 0.24, 0.25), (0.27, 0.96, 1.33))):
+        held = posed(HAND_POSES[f'hold_{size}'])
+        breathed = posed(HAND_POSES[f'hold_{size}'], lift=0.8)
+        reached = posed(HAND_POSES[f'reach_{size}'])
+        raised = posed(HAND_POSES[f'raise_{size}'])
+        thrown = posed(HAND_POSES[f'throw_{size}'])
+        group = f'brutal_grab_{size}'
+        for name, steps in (('pickup', [(0, down), (pickup * 0.43, reached), (pickup, held)]),
+                            ('hold', [(0, held), (hold / 2, breathed), (hold, held)]),
+                            ('raise', [(0, held), (lift, raised)]),
+                            ('drop', [(0, held), (drop, down)])):
+            start = section(steps)
+            timeline.key(start, f'{group}: {name} start')
+            timeline.key(start + steps[-1][0], f'{group}: {name} stop')
+            if name == 'pickup':
+                timeline.key(start + pickup * 0.43, f'{group}: pickup contact')
+        start = section([(0, raised), (release, thrown), (recover, down), (stop, down)])
+        for name, at in (('start', 0), ('release', release), ('recover', recover), ('stop', stop)):
+            timeline.key(start + at, f'brutal_throw_{size}: {name}')
+
+
 def settles(timeline):
     # Gekokujo's follow-up after a katana swing, holding the point on the enemy, then a
     # blend back into the ordinary stance.
@@ -982,6 +1106,7 @@ def main():
             else:
                 if first_person:
                     stances(timeline, first_person=True)
+                    grab(timeline)
                 else:
                     movement(timeline, paces)
                     stances(timeline)

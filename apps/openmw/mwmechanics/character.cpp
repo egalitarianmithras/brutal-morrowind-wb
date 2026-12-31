@@ -2060,7 +2060,7 @@ namespace MWMechanics
                 seconds = std::max(seconds, (hit - start) / std::max(.1f, speed));
         }
         if (Warband::balancing() && mWeaponType != ESM::Weapon::HandToHand)
-            seconds = 1.2f;
+            seconds = warbandWindupSeconds(mPtr, mWeapon) + 0.3f;
         return std::min(seconds, 1.2f);
     }
 
@@ -2204,12 +2204,7 @@ namespace MWMechanics
         const bool shortBlade = type == ESM::Weapon::ShortBladeOneHand;
         float seconds;
         if (windup)
-        {
-            const float full = stats.getFatigue().getModified();
-            seconds = Warband::windupSeconds(shortBlade, mWeapon.getClass().getWeight(mWeapon),
-                stats.getAttribute(ESM::Attribute::Strength).getModified(),
-                full > 0.f ? std::max(0.f, stats.getFatigue().getCurrent()) / full : 1.f, agility);
-        }
+            seconds = warbandWindupSeconds(mPtr, mWeapon);
         else
             seconds = Warband::swingSeconds(
                 shortBlade, cls.getSkill(mPtr, mWeapon.getClass().getEquipmentSkill(mWeapon)), agility);
@@ -4301,17 +4296,15 @@ namespace MWMechanics
                 // speed for the strike. At 3x, an early tap adds at most about .22 seconds.
                 mAnimation->adjustSpeedMult(mCurrentWeapon, weapSpeed * 3.f);
             }
-            // Combat Balancing: the windup is always finished, however short the click.
-            const bool wound = !Warband::balancing() || currentTime >= maxAttackTime - 1e-3f || maxAttackTime < 0.f;
             if (minAttackTime <= currentTime && currentTime <= maxAttackTime
-                && (!continuousRelease || currentTime >= maxAttackTime) && wound)
+                && (!continuousRelease || currentTime >= maxAttackTime))
             {
                 std::string hit = mAttackType != "shoot" ? "hit" : "release";
 
                 float startPoint = 0.f;
 
                 // Skip a bit of the pre-hit section based on the attack strength
-                if (!continuousRelease && !Warband::balancing() && minAttackTime != -1.f && minAttackTime < maxAttackTime)
+                if (!continuousRelease && minAttackTime != -1.f && minAttackTime < maxAttackTime)
                 {
                     startPoint = 1.f - mAttackStrength;
                     float minHitTime = mAnimation->getTextKeyTime(mCurrentWeapon + ": " + attackAnimation + " min hit");
@@ -5243,9 +5236,6 @@ namespace MWMechanics
                     }
                     fatigueLoss *= duration;
                     fatigueLoss *= movementSettings.mSpeedFactor;
-                    if (isrunning)
-                        fatigueLoss *= Warband::agilityFatigueScale(
-                            cls.getCreatureStats(mPtr).getAttribute(ESM::Attribute::Agility).getModified());
                     DynamicStat<float> fatigue = cls.getCreatureStats(mPtr).getFatigue();
                     fatigue.setCurrent(fatigue.getCurrent() - fatigueLoss, fatigue.getCurrent() < 0);
                     cls.getCreatureStats(mPtr).setFatigue(fatigue);
@@ -8436,6 +8426,9 @@ namespace MWMechanics
                 stats.mBrutalGuardBreakingAttack = false;
                 stats.setAttackingOrSpell(false);
             }
+            // A weapon guard raised, or moved to another side, takes its time to get there.
+            if (warband && (!wasRaised || mBrutalNpcGuardGroup != group))
+                stats.mWarbandGuardReadyAt = now + (hasShield ? 0.f : warbandGuardDelay(mPtr));
             if (!wasRaised || mBrutalNpcGuardGroup != group || !mAnimation->isPlaying(group))
             {
                 MWRender::Animation::ScopedDeferActiveGroupReset deferReset(*mAnimation);
@@ -8451,8 +8444,9 @@ namespace MWMechanics
                     mAnimation->disable(mBrutalNpcGuardGroup);
                 mAnimation->disable(group);
                 if (warband)
-                    playBlendedAnimation(group, Priority_Block, MWRender::BlendMask_UpperBody, false, 1.f, "start",
-                        "stop", 0.f, std::numeric_limits<uint32_t>::max());
+                    playBlendedAnimation(group, Priority_Block, MWRender::BlendMask_UpperBody, false,
+                        warbandGuardSpeed(group, hasShield), "start", "stop", 0.f,
+                        std::numeric_limits<uint32_t>::max());
                 else
                     playBlendedAnimation(group, Priority_Block, MWRender::BlendMask_UpperBody,
                         false, 0.f, "brutal guard hold", hasShield ? "block stop" : "stop", 0.f, 0);
@@ -8562,8 +8556,8 @@ namespace MWMechanics
             }
             if (!pose.empty() && mAnimation->hasAnimation(pose) && !mAnimation->isPlaying(pose))
             {
-                playBlendedAnimation(pose, Priority_Block, MWRender::BlendMask_UpperBody, false, 1.f, "start",
-                    "stop", 0.f, std::numeric_limits<uint32_t>::max());
+                playBlendedAnimation(pose, Priority_Block, MWRender::BlendMask_UpperBody, false,
+                    warbandGuardSpeed(pose, hasShield), "start", "stop", 0.f, std::numeric_limits<uint32_t>::max());
                 mWarbandGuardGroup = pose;
             }
         }
@@ -8574,6 +8568,7 @@ namespace MWMechanics
             if (wanted && !wasRaised)
             {
                 stats.mBrutalBlockRaisedAt = brutalSimulationTime();
+                stats.mWarbandGuardReadyAt = stats.mBrutalBlockRaisedAt + (hasShield ? 0.f : warbandGuardDelay(mPtr));
                 if (hasShield && mWarbandGuardGroup.empty() && mAnimation->hasAnimation("shield"))
                     playBlendedAnimation("shield", Priority_Block, MWRender::BlendMask_LeftArm, false,
                         0.f, "start", "stop", .5f, 0);
@@ -9329,6 +9324,17 @@ namespace MWMechanics
                 mPtr, ESM::RefId::stringRefId("Heavy Armor Hit"), 1.f, 1.f);
         }
         return wall;
+    }
+
+    float CharacterController::warbandGuardSpeed(const std::string& group, bool shield) const
+    {
+        const float delay = shield ? 0.f : warbandGuardDelay(mPtr);
+        if (delay <= 0.f || !mAnimation)
+            return 1.f;
+        // The part before the held pose is the raise.
+        const float raise = mAnimation->getTextKeyTime(group + ": loop start")
+            - mAnimation->getTextKeyTime(group + ": start");
+        return raise > 0.f ? raise / delay : 1.f;
     }
 
     std::string CharacterController::warbandGuardGroup(bool shield) const

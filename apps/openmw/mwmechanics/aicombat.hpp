@@ -36,6 +36,8 @@ namespace MWMechanics
         bool mReadyToAttack;
         bool mAttack;
         float mAttackRange;
+        float mWarbandSpacing = 0.f; // gap to hold so a weapon's end reaches; 0 when not fighting with one
+        bool mWarbandBackingOff = false;
         bool mCombatMove;
         bool mRotateMove;
         osg::Vec3f mLastTargetPos;

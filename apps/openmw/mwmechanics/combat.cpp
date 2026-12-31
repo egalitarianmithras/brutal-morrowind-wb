@@ -1372,19 +1372,38 @@ namespace MWMechanics
     float warbandJumpCost(const MWWorld::Ptr& actor)
     {
         const CreatureStats& stats = actor.getClass().getCreatureStats(actor);
-        const float scale
-            = Warband::agilityFatigueScale(stats.getAttribute(ESM::Attribute::Agility).getModified());
         const float encumbrance = std::clamp(actor.getClass().getNormalizedEncumbrance(actor), 0.f, 1.f);
         const auto& game = Settings::game();
         if (actor == getPlayer() && game.mBrutalEnabled && game.mBrutalStamina && game.mBrutalStaminaJump.get() == 1)
-            return scale * std::max(0.f, stats.getFatigue().getBase())
+            return std::max(0.f, stats.getFatigue().getBase())
                 * BrutalStamina::jumpFraction(actor.getClass().getSkill(actor, ESM::Skill::Acrobatics), encumbrance);
         if (actor == getPlayer() && game.mBrutalEnabled && game.mBrutalStamina && game.mBrutalStaminaJump.get() != 2)
             return 0.f;
         const auto& gmst = MWBase::Environment::get().getESMStore()->get<ESM::GameSetting>();
-        return scale
-            * (gmst.find("fFatigueJumpBase")->mValue.getFloat()
-                + encumbrance * gmst.find("fFatigueJumpMult")->mValue.getFloat());
+        return gmst.find("fFatigueJumpBase")->mValue.getFloat()
+            + encumbrance * gmst.find("fFatigueJumpMult")->mValue.getFloat();
+    }
+
+    float warbandWindupSeconds(const MWWorld::Ptr& actor, const MWWorld::Ptr& weapon)
+    {
+        const CreatureStats& stats = actor.getClass().getCreatureStats(actor);
+        const float full = stats.getFatigue().getModified();
+        return Warband::windupSeconds(weapon.get<ESM::Weapon>()->mBase->mData.mType == ESM::Weapon::ShortBladeOneHand,
+            weapon.getClass().getWeight(weapon), stats.getAttribute(ESM::Attribute::Strength).getModified(),
+            full > 0.f ? std::max(0.f, stats.getFatigue().getCurrent()) / full : 1.f,
+            stats.getAttribute(ESM::Attribute::Agility).getModified());
+    }
+
+    float warbandGuardDelay(const MWWorld::Ptr& actor)
+    {
+        if (!Warband::balancing() || !actor.getClass().isNpc() || !actor.getClass().hasInventoryStore(actor))
+            return 0.f;
+        const auto& inventory = actor.getClass().getInventoryStore(actor);
+        const auto right = inventory.getSlot(MWWorld::InventoryStore::Slot_CarriedRight);
+        if (right == inventory.end() || right->getType() != ESM::Weapon::sRecordId
+            || getWeaponType(right->get<ESM::Weapon>()->mBase->mData.mType)->mWeaponClass != ESM::WeaponType::Melee)
+            return 0.f;
+        return 0.5f * warbandWindupSeconds(actor, *right);
     }
 
     bool warbandCanParry(const MWWorld::Ptr& actor)
@@ -1485,6 +1504,18 @@ namespace MWMechanics
         const bool activeBlock = playerGuard || npcGuard;
         if (activeBlock && !blockerStats.mBrutalBlockRaised && !blockAttackBrace)
             return false;
+        if (Warband::balancing() && !carriesShield)
+        {
+            // A weapon stops nothing until it has been raised into the guard.
+            if (activeBlock)
+            {
+                if (MWBase::Environment::get().getWorld()->getTimeManager()->getSimulationTime()
+                    < blockerStats.mWarbandGuardReadyAt)
+                    return false;
+            }
+            else if (adaptiveNpc && Settings::game().mDarkMessiahNpcCombat)
+                return false;
+        }
 
         if (!meshContact && !npcGuard
             && !MWBase::Environment::get().getMechanicsManager()->isReadyToBlock(blocker))
@@ -1526,7 +1557,7 @@ namespace MWMechanics
             }
             const double now = MWBase::Environment::get().getWorld()->getTimeManager()->getSimulationTime();
             const bool timedPlayerGuard = playerGuard
-                && now - blockerStats.mBrutalBlockRaisedAt <= Settings::game().mDarkMessiahParryWindow.get();
+                && now - std::max(blockerStats.mBrutalBlockRaisedAt, blockerStats.mWarbandGuardReadyAt) <= Settings::game().mDarkMessiahParryWindow.get();
             if (now < blockerStats.mBrutalGuardBrokenUntil
                 || (npcGuard && !Warband::enabled()
                     && !hasNpcGuardImpact(attacker, blocker, hitPosition, contactPart)))
@@ -1768,7 +1799,7 @@ namespace MWMechanics
                 // A shield raised within the parry/clinch window before the blow is a perfect block.
                 const double now = MWBase::Environment::get().getWorld()->getTimeManager()->getSimulationTime();
                 blockerStats.mBrutalPerfectShieldBlock
-                    = now - blockerStats.mBrutalBlockRaisedAt <= Settings::game().mDarkMessiahParryWindow.get();
+                    = now - std::max(blockerStats.mBrutalBlockRaisedAt, blockerStats.mWarbandGuardReadyAt) <= Settings::game().mDarkMessiahParryWindow.get();
             }
             else
                 blockerStats.setBlock(true);
@@ -1805,7 +1836,7 @@ namespace MWMechanics
             carriesShield = left != inv.end() && left->getType() == ESM::Armor::sRecordId && !twoHanded;
         }
         const bool timedShieldBlock = isPlayer && targetGuarding && carriesShield && !targetStats.mBrutalParry
-            && (now - targetStats.mBrutalBlockRaisedAt <= Settings::game().mDarkMessiahParryWindow.get());
+            && (now - std::max(targetStats.mBrutalBlockRaisedAt, targetStats.mWarbandGuardReadyAt) <= Settings::game().mDarkMessiahParryWindow.get());
 
         auto spendTargetFatigue = [&](float amount) {
             if (godmode || amount <= 0.f)

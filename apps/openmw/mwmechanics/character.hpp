@@ -615,6 +615,7 @@ namespace MWMechanics
         bool isCastingSpell() const;
         bool isReadyToBlock() const;
         std::string warbandGuardGroup(bool shield) const;
+        float warbandGuardSpeed(const std::string& group, bool shield) const;
         void updateWarbandRecoil();
         std::string_view warbandAnimationSet(int weaponType) const;
         void updateWarbandSettle();

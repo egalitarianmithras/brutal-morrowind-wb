@@ -59,7 +59,6 @@
 #include "../mwbase/world.hpp"
 
 #include "../mwbase/luamanager.hpp"
-#include "../mwmechanics/warbandcombat.hpp"
 #include "../mwmechanics/actorutil.hpp"
 #include "../mwmechanics/brutalstamina.hpp"
 #include "../mwmechanics/creaturestats.hpp"
@@ -199,9 +198,7 @@ namespace
                 const float normalizedEncumbrance = std::clamp(ptr.getClass().getNormalizedEncumbrance(ptr), 0.f, 1.f);
                 const float acrobatics = ptr.getClass().getSkill(ptr, ESM::Skill::Acrobatics);
                 const float cost = std::max(0.f, fatigue.getBase())
-                    * MWMechanics::BrutalStamina::jumpFraction(acrobatics, normalizedEncumbrance)
-                    * MWMechanics::Warband::agilityFatigueScale(
-                        stats.getAttribute(ESM::Attribute::Agility).getModified());
+                    * MWMechanics::BrutalStamina::jumpFraction(acrobatics, normalizedEncumbrance);
                 if (fatigue.getCurrent() > 0.f)
                 {
                     fatigue.setCurrent(std::max(0.f, fatigue.getCurrent() - cost));
@@ -218,9 +215,7 @@ namespace
             const float fFatigueJumpBase = gmst.find("fFatigueJumpBase")->mValue.getFloat();
             const float fFatigueJumpMult = gmst.find("fFatigueJumpMult")->mValue.getFloat();
             const float normalizedEncumbrance = std::min(1.f, ptr.getClass().getNormalizedEncumbrance(ptr));
-            const float fatigueDecrease = (fFatigueJumpBase + normalizedEncumbrance * fFatigueJumpMult)
-                * MWMechanics::Warband::agilityFatigueScale(
-                    ptr.getClass().getCreatureStats(ptr).getAttribute(ESM::Attribute::Agility).getModified());
+            const float fatigueDecrease = fFatigueJumpBase + normalizedEncumbrance * fFatigueJumpMult;
             MWMechanics::DynamicStat<float> fatigue = ptr.getClass().getCreatureStats(ptr).getFatigue();
             fatigue.setCurrent(fatigue.getCurrent() - fatigueDecrease);
             ptr.getClass().getCreatureStats(ptr).setFatigue(fatigue);

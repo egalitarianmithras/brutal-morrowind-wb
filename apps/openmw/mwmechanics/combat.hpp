@@ -195,6 +195,11 @@ namespace MWMechanics
     // The fatigue one jump takes from this actor; a Warband kick costs the same.
     float warbandJumpCost(const MWWorld::Ptr& actor);
 
+    // Seconds an NPC or the player takes to wind this weapon up, under Combat Balancing.
+    float warbandWindupSeconds(const MWWorld::Ptr& actor, const MWWorld::Ptr& weapon);
+    // Seconds before a weapon guard can stop anything: half the windup; none without balancing.
+    float warbandGuardDelay(const MWWorld::Ptr& actor);
+
     bool friendlyHit(const MWWorld::Ptr& attacker, const MWWorld::Ptr& target, bool complain);
 }
 

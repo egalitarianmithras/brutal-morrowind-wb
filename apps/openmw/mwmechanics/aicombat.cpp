@@ -92,7 +92,7 @@ namespace MWMechanics
                 && !isWerewolfNpc(actor) && Settings::game().mDarkMessiahNpcCombat;
         }
 
-        // How far apart (between collision shapes) an NPC can stand and still touch its target.
+        // How far apart (between collision shapes) an NPC should stand for its weapon's tip to land.
         std::optional<float> warbandContactRange(const MWWorld::Ptr& actor, const MWWorld::Ptr& target)
         {
             if (!Warband::enabled() || !Settings::game().mBrutalMeleeGeometry || !actor.getClass().isNpc()
@@ -109,9 +109,24 @@ namespace MWMechanics
             const auto right = inventory.getSlot(MWWorld::InventoryStore::Slot_CarriedRight);
             if (right != inventory.end() && right->getType() == ESM::Weapon::sRecordId
                 && animation->getWeaponSegment(grip, tip))
-                apart = 38.f + 0.6f * (tip - grip).length();
+                apart = 48.f + 0.85f * (tip - grip).length(); // the hand's reach, then most of the blade
             return std::max(4.f,
                 apart - world->getHalfExtents(actor).y() - world->getHalfExtents(target).y());
+        }
+
+        // Whether there is floor and no wall for a step backwards.
+        bool roomToStepBack(const MWWorld::Ptr& actor)
+        {
+            const int mask = MWPhysics::CollisionType_World | MWPhysics::CollisionType_HeightMap
+                | MWPhysics::CollisionType_Door;
+            const osg::Vec3f half = MWBase::Environment::get().getWorld()->getHalfExtents(actor);
+            const osg::Vec3f pos = actor.getRefData().getPosition().asVec3();
+            const osg::Vec3f back = actor.getRefData().getBaseNode()->getAttitude() * osg::Vec3f(0, -1, 0);
+            const osg::Vec3f source = pos + osg::Vec3f(0, 0, 0.75f * half.z());
+            const auto* rays = MWBase::Environment::get().getWorld()->getRayCasting();
+            const osg::Vec3f behind = source + back * (half.y() + 64);
+            return !rays->castRay(source, behind, mask).mHit
+                && rays->castRay(behind, behind - osg::Vec3f(0, 0, 0.75f * half.z() + 96), mask).mHit;
         }
 
         bool isMeleeWeaponAction(const Action* action, bool ranged)
@@ -794,6 +809,13 @@ namespace MWMechanics
                     targetReachedTolerance
                         = desiredGap + world->getHalfExtents(actor).y() + world->getHalfExtents(target).y();
                 }
+                else if (storage.mWarbandSpacing > 0.f && targetReachedTolerance > 0.f)
+                {
+                    // The path is measured between centres, the reach between bodies.
+                    const MWBase::World* world = MWBase::Environment::get().getWorld();
+                    targetReachedTolerance
+                        += world->getHalfExtents(actor).y() + world->getHalfExtents(target).y();
+                }
                 const osg::Vec3f destination = storage.mUseCustomDestination
                     ? storage.mCustomDestination
                     : target.getRefData().getPosition().asVec3();
@@ -840,7 +862,23 @@ namespace MWMechanics
             }
             updateBrutalSpread(actor, target, storage, duration);
             storage.mRotateMove = false;
-            if ((storage.mReadyToAttack && !storage.mDmPursuing) || tacticalMove)
+            // Too close for the end of the weapon: step back to where it reaches.
+            const bool crowded = storage.mWarbandSpacing > 0.f && storage.mLOS && !storage.mDmBackstep
+                && !storage.mDmClosingForGuardBreak
+                && getDistanceToBounds(actor, target)
+                    < storage.mWarbandSpacing - (storage.mWarbandBackingOff ? 8.f : 28.f)
+                && roomToStepBack(actor);
+            if (crowded)
+            {
+                storage.mDmPursuing = false;
+                storage.mMovement.mPosition[1] = -1;
+                storage.mMovement.mRotation[2] = getZAngleToDir(
+                    target.getRefData().getPosition().asVec3() - actor.getRefData().getPosition().asVec3());
+            }
+            else if (storage.mWarbandBackingOff)
+                storage.mMovement.mPosition[1] = 0;
+            storage.mWarbandBackingOff = crowded;
+            if ((storage.mReadyToAttack && !storage.mDmPursuing) || tacticalMove || crowded)
                 updateActorsMovement(actor, duration, storage);
             if (storage.mRotateMove)
                 return false;
@@ -1760,10 +1798,17 @@ namespace MWMechanics
             rangeAttack = std::min(rangeAttack, thrown ? 180.f : 260.f);
         }
 
-        // Warband weapon contact: come close enough for the blade or fist to arrive.
+        // Warband weapon contact: come close enough for the blade or fist to arrive. With a
+        // weapon, also stay about that far off, so that it is the end of it that lands.
+        storage.mWarbandSpacing = 0.f;
         if (!isRangedCombat && currentAction->isAttackingOrSpell())
             if (const auto reach = warbandContactRange(actor, target))
-                rangeAttack = std::min(rangeAttack, *reach);
+            {
+                if (weapon)
+                    rangeAttack = storage.mWarbandSpacing = *reach;
+                else
+                    rangeAttack = std::min(rangeAttack, *reach);
+            }
 
         ESM::Position pos = actor.getRefData().getPosition();
         const osg::Vec3f vActorPos(pos.asVec3());
@@ -2155,16 +2200,7 @@ namespace MWMechanics
                 && !mDmTargetWithdrawing && !mDmClosingForGuardBreak)
             {
                 // Inside the red zone: step back to the ideal distance if there is floor behind.
-                const int mask = MWPhysics::CollisionType_World | MWPhysics::CollisionType_HeightMap
-                    | MWPhysics::CollisionType_Door;
-                const osg::Vec3f half = MWBase::Environment::get().getWorld()->getHalfExtents(actor);
-                const osg::Vec3f pos = actor.getRefData().getPosition().asVec3();
-                const osg::Vec3f back = actor.getRefData().getBaseNode()->getAttitude() * osg::Vec3f(0, -1, 0);
-                const osg::Vec3f source = pos + osg::Vec3f(0, 0, 0.75f * half.z());
-                const auto* rays = MWBase::Environment::get().getWorld()->getRayCasting();
-                const osg::Vec3f behind = source + back * (half.y() + 64);
-                if (!rays->castRay(source, behind, mask).mHit
-                    && rays->castRay(behind, behind - osg::Vec3f(0, 0, 0.75f * half.z() + 96), mask).mHit)
+                if (roomToStepBack(actor))
                 {
                     mMovement.mPosition[1] = -1;
                     mTimerCombatMove = 0.4f;

@@ -45,7 +45,7 @@ local function reject(data, reason)
     end
 end
 local function start(data)
-    if not settings.get('adrenalineEnabled') or not settings.get('slowMotionEnabled') then reject(data,'disabled');return end
+    if not settings.get('dismemberSlowMotion') then reject(data,'disabled');return end
     if type(data) ~= 'table' or not validPlayer(data.player)
         or types.Actor.isDead(data.player) or not finite(data.attackId)
         or data.attackId <= 0 or data.attackId % 1 ~= 0
@@ -72,7 +72,7 @@ return {
     eventHandlers = {
         BrutalAdrenalineSlowMotion = start,
         BrutalAdrenalineSlowMotionExtend = function(data)
-            if not settings.get('adrenalineEnabled') or not settings.get('slowMotionEnabled') then return end
+            if not settings.get('dismemberSlowMotion') then return end
             -- A kicked ragdoll during the finisher keeps the world slowed a little longer.
             if not lease or type(data) ~= 'table' or not finite(data.seconds) or data.seconds <= 0
                 or not finite(data.maximum) then return end
@@ -96,7 +96,7 @@ return {
     },
     engineHandlers = {
         onUpdate = function()
-            if not settings.get('adrenalineEnabled') or not settings.get('slowMotionEnabled') then finish('disabled');return end
+            if not settings.get('dismemberSlowMotion') then finish('disabled');return end
             if not lease then return end
             if not validPlayer(lease.player) or types.Actor.isDead(lease.player) then finish('death'); return end
             local current = core.getSimulationTimeScale()

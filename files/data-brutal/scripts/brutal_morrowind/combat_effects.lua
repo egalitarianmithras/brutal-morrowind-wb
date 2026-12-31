@@ -141,6 +141,14 @@ interface.pickRandomArmor = function(actor)
     return item
 end
 
+-- A blow that killed and cut: its attacker may answer with slow motion.
+local function announceDismemberKill(attack)
+    local attacker = attack and attack.attacker
+    if attacker and attacker:isValid() and types.Player.objectIsInstance(attacker) then
+        attacker:sendEvent('BrutalDismemberKill', {target = self.object})
+    end
+end
+
 local function flushPendingLethalBlood()
     local pending = pendingLethalBlood
     if not pending then return end
@@ -383,6 +391,7 @@ return {
                     limbMask = chosen
                     limbSelections, legRoll = limbSelections+1, draw
                     requestLimbs(limbMask, attack.brutalImpactDirection or attack.brutalAimDirection or direction(attack))
+                    announceDismemberKill(attack)
                 else
                     flushPendingLethalBlood()
                 end
@@ -398,6 +407,7 @@ return {
                     torsoSelected, bisectionSelections = true, bisectionSelections + 1
                     local forceDirection = attack.brutalImpactDirection or attack.brutalAimDirection or direction(attack)
                     requestBisection(forceDirection * (250 * 1.84265547703229), forceDirection)
+                    announceDismemberKill(attack)
                 else
                     flushPendingLethalBlood()
                 end
@@ -422,6 +432,7 @@ return {
                     and forceDirection * (250 * 1.84265547703229)
                     or planar * 600 + util.vector3(0, 0, 120)
                 requestDecapitation(initialVelocity, forceDirection)
+                announceDismemberKill(attack)
             else
                 flushPendingLethalBlood()
             end

@@ -73,6 +73,7 @@ local DEFAULTS={
     warbandSoundVolume=100,
     warbandKatanaAnimations=true,
     directionAssist=true,
+    dismemberSlowMotion=true,
     npcAiTweaks=true,
     npcStagger=true,
     woundedNpcs=true,
@@ -249,15 +250,14 @@ local function refresh()
         mode.npcAnimations='morrowind'
         for _,key in ipairs(DARK_MESSIAH_KEYS) do mode[key]=false end
     end
-    -- Warband Movement uses Morrowind's stamina and speed rules with its own values, so
-    -- Brutal Morrowind's speeds and stamina give way to it.
-    if values.warbandMovement then
-        for _,key in ipairs({'staminaEnabled','staminaRegen','staminaCombat','staminaSprint'}) do
-            mode[key]=false
-        end
-        mode.staminaVanillaMovement=true
-        mode.staminaJump='vanilla'
+    -- Brutal Morrowind's Dark Messiah stamina and adrenaline are not part of Morrowind
+    -- Warband, whatever an older profile stored: fatigue follows Morrowind's rules.
+    for _,key in ipairs({'staminaEnabled','staminaRegen','staminaCombat','staminaSprint',
+        'adrenalineEnabled','finisherEnabled','superKickEnabled'}) do
+        mode[key]=false
     end
+    mode.staminaVanillaMovement=true
+    mode.staminaJump='vanilla'
     local effective={}
     for key,value in pairs(mode) do
         if not values.enabled and type(value)=='boolean' then value=false

@@ -232,6 +232,13 @@ namespace MWGui
             if (mScriptView->getCanvasSize() != scriptsSize)
                 mScriptView->setCanvasSize(scriptsSize);
         }
+        if (mWarbandView->getVisible())
+        {
+            mWarbandAdapter->setViewportWidth(mWarbandView->getWidth() - 20);
+            const auto size = mWarbandAdapter->getSize();
+            if (mWarbandView->getCanvasSize() != size)
+                mWarbandView->setCanvasSize(size);
+        }
     }
 
     MyGUI::TextBox* SettingsWindow::getSliderLabel(MyGUI::ScrollBar* scroller) const
@@ -292,6 +299,9 @@ namespace MWGui
         getWidget(mScriptView, "ScriptView");
         getWidget(mScriptAdapter, "ScriptAdapter");
         getWidget(mScriptDisabled, "ScriptDisabled");
+        getWidget(mWarbandDisabled, "WarbandDisabled");
+        getWidget(mWarbandView, "WarbandView");
+        getWidget(mWarbandAdapter, "WarbandAdapter");
 
 #ifndef WIN32
         // hide gamma controls since it currently does not work under Linux
@@ -955,6 +965,8 @@ namespace MWGui
     void SettingsWindow::renderScriptSettings()
     {
         mScriptAdapter->detach();
+        mWarbandAdapter->detach();
+        size_t warbandPage = static_cast<size_t>(-1);
 
         mScriptList->removeAllItems();
         mScriptView->setCanvasSize({ 0, 0 });
@@ -982,6 +994,11 @@ namespace MWGui
         for (size_t i = 0; i < LuaUi::scriptSettingsPageCount(); ++i)
         {
             LuaUi::ScriptSettingsPage page = LuaUi::scriptSettingsPageAt(i);
+            if (page.mName == "Morrowind Warband")
+            {
+                warbandPage = i;
+                continue;
+            }
             size_t nameWeight = weightedSearch(page.mName, patternArray);
             size_t hintWeight = weightedSearch(page.mSearchHints, patternArray);
             if ((nameWeight + hintWeight) > 0)
@@ -998,7 +1015,16 @@ namespace MWGui
         mScriptBox->setVisible(!disabled);
         mScriptDisabled->setVisible(disabled);
 
+        if (mCurrentPage == warbandPage)
+            mCurrentPage = static_cast<size_t>(-1);
         LuaUi::attachPageAt(mCurrentPage, mScriptAdapter);
+
+        const bool hasWarband = warbandPage != static_cast<size_t>(-1);
+        mWarbandView->setVisible(hasWarband);
+        mWarbandDisabled->setVisible(!hasWarband);
+        mWarbandView->setCanvasSize({ 0, 0 });
+        if (hasWarband)
+            LuaUi::attachPageAt(warbandPage, mWarbandAdapter);
     }
 
     void SettingsWindow::onScriptFilterChange(MyGUI::EditBox*)

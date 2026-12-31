@@ -7,6 +7,7 @@ local types = require('openmw.types')
 local I = require('openmw.interfaces')
 local loaded, assets = pcall(require, 'scripts.brutal_assets.effects')
 local played={}
+local dismemberKills=0
 local impactSoundCooldowns={}
 local nextImpactCleanup=0
 local function pruneImpactSounds(now)
@@ -119,6 +120,15 @@ return {interfaceName='BrutalPlayerFeedback',interface={count=function(category)
     -- Keep the boot impact audible at its original duration in bullet
     -- time, just as the kick animation itself runs at real-time speed.
     BrutalRagdollKickLanded = function() cue('kick_hit', 0.4) end,
+    -- A blow of the player's killed and took something off: the finisher's slow motion.
+    BrutalDismemberKill = function()
+        if not settings.get('dismemberSlowMotion') then return end
+        dismemberKills = dismemberKills + 1
+        -- The clock refuses an identifier it has seen, so each must be new.
+        core.sendGlobalEvent('BrutalAdrenalineSlowMotion', {player = self,
+            attackId = math.floor(core.getRealTime() * 1000) * 16 + dismemberKills % 16 + 1,
+            duration = 2, factor = 0.1})
+    end,
     BrutalAdrenalineReady = function() cue('adrenaline_ready', 0.6) end,
     BrutalAdrenalineSpent = function() cue('critical_voice', 0.5,math.random(90,105)/100) end,
     BrutalAdrenalineSlowMotionStarted = function()

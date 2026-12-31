@@ -3,7 +3,7 @@ Blank: ''
 "On": 'On'
 "Off": 'Off'
 PageDescription: "Choose which components to use."
-PageDescriptionNoDarkMessiah: "Choose which components to use.\n\nDark Messiah data is not imported: Morrowind animations are used and the components that need them are off. Blood, sparks and dismemberment use this mod's own textures; grabbed and thrown objects use Morrowind's sounds."
+PageDescriptionNoDarkMessiah: "Choose which components to use."
 GroupName: Options
 StaminaGroupName: Dark Messiah Stamina
 StaminaGroupDescription: "Configure individual Dark Messiah stamina rules or mix them with vanilla fatigue and balance mods."
@@ -85,6 +85,8 @@ warbandRunRate: Running step speed
 warbandRunRateDescription: "How fast the feet step when running or sprinting; travel speed is unchanged. Default 75%."
 warbandDirectionSensitivity: Attack direction sensitivity
 warbandDirectionSensitivityDescription: "A quick flick of the view picks the attack or block direction. Higher values need a smaller flick. Default 100%."
+dismemberSlowMotion: Dismemberment slow motion
+dismemberSlowMotionDescription: "A killing blow that also dismembers slows time for two seconds."
 directionAssist: Attack direction assist
 directionAssistDescription: "Shows the chosen attack or block direction under the crosshair."
 warbandKatanaAnimations: Gekokujo katana animations

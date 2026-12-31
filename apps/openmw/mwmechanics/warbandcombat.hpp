@@ -60,12 +60,21 @@ namespace MWMechanics::Warband
         return 1.f - 0.4f * std::clamp((agility - 100.f) / 200.f, 0.f, 1.f);
     }
 
-    inline float windupSeconds(bool shortBlade, float weight, float strength, float fatigueShare, float agility)
+    // Weapon skill from 20 to 100 takes up to half off what attacking with it costs.
+    inline float skillFatigueScale(float skill)
+    {
+        return balancing() ? 1.f - 0.5f * std::clamp((skill - 20.f) / 80.f, 0.f, 1.f) : 1.f;
+    }
+
+    inline float windupSeconds(
+        bool shortBlade, float weight, float strength, float fatigueShare, float agility, float skill)
     {
         float seconds = shortBlade ? 0.4f : 0.5f;
         // A weapon heavier than the arm is strong winds up that many times slower.
         if (weight > strength)
             seconds *= weight / std::max(strength, 1.f);
+        // Weapon skill from 50 to 100 takes up to half off the windup.
+        seconds *= 1.f - 0.5f * std::clamp((skill - 50.f) / 50.f, 0.f, 1.f);
         // Below 40% fatigue the windup slows, to 90% slower with none left.
         seconds *= 1.f + 0.9f * std::clamp((0.4f - fatigueShare) / 0.4f, 0.f, 1.f);
         return std::max(minSwingSeconds, seconds * agilityTimeScale(agility));

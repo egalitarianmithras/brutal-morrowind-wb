@@ -1391,7 +1391,8 @@ namespace MWMechanics
         return Warband::windupSeconds(weapon.get<ESM::Weapon>()->mBase->mData.mType == ESM::Weapon::ShortBladeOneHand,
             weapon.getClass().getWeight(weapon), stats.getAttribute(ESM::Attribute::Strength).getModified(),
             full > 0.f ? std::max(0.f, stats.getFatigue().getCurrent()) / full : 1.f,
-            stats.getAttribute(ESM::Attribute::Agility).getModified());
+            stats.getAttribute(ESM::Attribute::Agility).getModified(),
+            actor.getClass().getSkill(actor, weapon.getClass().getEquipmentSkill(weapon)));
     }
 
     float warbandGuardDelay(const MWWorld::Ptr& actor)
@@ -2601,6 +2602,12 @@ namespace MWMechanics
         const bool kinetic = attacker == MWMechanics::getPlayer() && Settings::game().mBrutalEnabled
             && brutalCombatStaminaEnabled();
 
+        // Practice with the weapon in hand makes attacking with it less tiring.
+        const float practised = !weapon.isEmpty() && weapon.getType() == ESM::Weapon::sRecordId
+            ? Warband::skillFatigueScale(
+                attacker.getClass().getSkill(attacker, weapon.getClass().getEquipmentSkill(weapon)))
+            : 1.f;
+
         if (!godmode && kinetic && melee)
         {
             auto& stamina = stats.mBrutalStamina;
@@ -2608,7 +2615,7 @@ namespace MWMechanics
             const float fraction = BrutalStamina::ordinarySwingFraction(stamina, weight,
                 stats.mBrutalFastStrike, attackStrength,
                 MWBase::Environment::get().getWorld()->getTimeManager()->getSimulationTime());
-            stamina.mSwingCost = blockStaminaCost(fatigue, fraction)
+            stamina.mSwingCost = blockStaminaCost(fatigue, fraction) * practised
                 * Warband::agilityFatigueScale(stats.getAttribute(ESM::Attribute::Agility).getModified());
             fatigue.setCurrent(std::max(0.f, fatigue.getCurrent() - stamina.mSwingCost));
             stats.setFatigue(fatigue);
@@ -2620,7 +2627,8 @@ namespace MWMechanics
             float fatigueLoss = fFatigueAttackBase + normalizedEncumbrance * fFatigueAttackMult;
             if (!weapon.isEmpty())
                 fatigueLoss += weapon.getClass().getWeight(weapon) * attackStrength * fWeaponFatigueMult;
-            fatigueLoss *= Warband::agilityFatigueScale(stats.getAttribute(ESM::Attribute::Agility).getModified());
+            fatigueLoss *= practised
+                * Warband::agilityFatigueScale(stats.getAttribute(ESM::Attribute::Agility).getModified());
             fatigue.setCurrent(fatigue.getCurrent() - fatigueLoss);
             stats.setFatigue(fatigue);
         }

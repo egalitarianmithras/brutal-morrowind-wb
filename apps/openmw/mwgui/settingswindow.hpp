@@ -72,6 +72,10 @@ namespace MWGui
         MyGUI::Widget* mScriptDisabled;
         MyGUI::ScrollView* mScriptView;
         LuaUi::LuaAdapter* mScriptAdapter;
+        // Morrowind Warband's settings page has a tab of its own.
+        MyGUI::Widget* mWarbandDisabled;
+        MyGUI::ScrollView* mWarbandView;
+        LuaUi::LuaAdapter* mWarbandAdapter;
         size_t mCurrentPage;
 
         void onTabChanged(MyGUI::TabControl* sender, size_t index);

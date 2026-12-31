@@ -1,4 +1,4 @@
--- Options > Scripts > Morrowind Warband, also available from the main menu.
+-- Options > Warband, also available from the main menu.
 local I=require('openmw.interfaces')
 local ui=require('openmw.ui')
 local util=require('openmw.util')
@@ -89,6 +89,7 @@ local options={setting('enabled','checkbox'),setting('allowThirdPerson','checkbo
     setting('warbandMovement','checkbox'),
     setting('guaranteedHits','checkbox'),
     setting('brokenEquipment','checkbox'),
+    setting('dismemberSlowMotion','checkbox'),
 }
 for _,key in ipairs({
     'firstPersonBody','firstPersonIdleHands','firstPersonAnimations','cameraMotionMovement','dualWieldEnabled','npcAnimations','meleeGeometry',
@@ -117,65 +118,3 @@ local function updateIdleHandsDisabled()
 end
 updateIdleHandsDisabled()
 S.section():subscribe(async:callback(updateIdleHandsDisabled))
-
-local jumpSelectOptions={l10n=L,items={'darkMessiah','vanilla','off'}}
-local staminaChildren={
-    {key='staminaRegen',renderer='checkbox'},
-    {key='staminaCombat',renderer='checkbox'},
-    {key='staminaSprint',renderer='checkbox'},
-    {key='staminaVanillaMovement',renderer='checkbox'},
-    {key='staminaJump',renderer='select',options=jumpSelectOptions},
-}
-local staminaOptions={setting('staminaEnabled','checkbox')}
-for _,spec in ipairs(staminaChildren) do
-    staminaOptions[#staminaOptions+1]=setting(spec.key,spec.renderer,spec.options)
-end
-I.Settings.registerGroup{key=S.STAMINA_GROUP,page='BrutalMorrowind',l10n=L,name='StaminaGroupName',
-    description='StaminaGroupDescription',permanentStorage=true,order=1,settings=staminaOptions}
-
-local lastStaminaDisabled=nil
-local function updateStaminaDisabled()
-    local disabled=not (S.section():get('enabled')~=false and S.staminaSection():get('staminaEnabled')~=false)
-    if disabled==lastStaminaDisabled then return end
-    lastStaminaDisabled=disabled
-    for _,spec in ipairs(staminaChildren) do
-        I.Settings.updateRendererArgument(S.STAMINA_GROUP,spec.key,settingArg(spec.key,spec.renderer,spec.options,disabled))
-    end
-end
-updateStaminaDisabled()
-S.section():subscribe(async:callback(updateStaminaDisabled))
-S.staminaSection():subscribe(async:callback(updateStaminaDisabled))
-
-local adrenalineModeOptions={l10n=L,items={'aggressive','classic'}}
-local adrenalinePenaltyOptions={l10n=L,items={'standard','damageOnly','off'}}
-local adrenalineChildren={
-    {key='adrenalineMode',renderer='select',options=adrenalineModeOptions},
-    {key='adrenalineGainRate',renderer='number',options={integer=true,min=25,max=200}},
-    {key='adrenalinePenalties',renderer='select',options=adrenalinePenaltyOptions},
-    {key='adrenalineDecay',renderer='checkbox'},
-    {key='finisherEnabled',renderer='checkbox'},
-    {key='superKickEnabled',renderer='checkbox'},
-    {key='superKickSpeed',renderer='number',options={integer=true,min=460,max=1000}},
-    {key='slowMotionEnabled',renderer='checkbox'},
-    {key='adrenalineHudEnabled',renderer='checkbox'},
-    {key='adrenalineFxEnabled',renderer='checkbox'},
-}
-local adrenalineOptions={setting('adrenalineEnabled','checkbox')}
-for _,spec in ipairs(adrenalineChildren) do
-    adrenalineOptions[#adrenalineOptions+1]=setting(spec.key,spec.renderer,spec.options)
-end
-I.Settings.registerGroup{key=S.ADRENALINE_GROUP,page='BrutalMorrowind',l10n=L,name='AdrenalineGroupName',
-    description='AdrenalineGroupDescription',permanentStorage=true,order=2,settings=adrenalineOptions}
-
-local lastAdrenalineDisabled=nil
-local function updateAdrenalineDisabled()
-    local disabled=not (S.section():get('enabled')~=false and S.adrenalineSection():get('adrenalineEnabled')~=false)
-    if disabled==lastAdrenalineDisabled then return end
-    lastAdrenalineDisabled=disabled
-    for _,spec in ipairs(adrenalineChildren) do
-        I.Settings.updateRendererArgument(S.ADRENALINE_GROUP,spec.key,settingArg(spec.key,spec.renderer,spec.options,disabled))
-    end
-end
-updateAdrenalineDisabled()
-S.section():subscribe(async:callback(updateAdrenalineDisabled))
-S.adrenalineSection():subscribe(async:callback(updateAdrenalineDisabled))

@@ -1673,6 +1673,8 @@ namespace MWRender
         bool is1stPerson = mViewMode == VM_FirstPerson && !useFullBodyFirstPerson();
         bool isBeast = (race->mData.mFlags & ESM::Race::Beast) != 0;
         mBeastRace = isBeast && !isWerewolf;
+        mBeastRig = mBeastRace;
+        mBeastLegs = mBeastRace && !is1stPerson;
 
         std::string_view base;
         if (!isWerewolf)

@@ -1177,7 +1177,7 @@ namespace MWLua
 
     void LuaManager::corpseMeleeHit(const MWWorld::Ptr& attacker, const MWWorld::Ptr& corpse,
         const MWWorld::Ptr& weapon, std::string_view attackType, bool charged, bool weak,
-        std::string_view zone, bool legsAllowed, const osg::Vec3f& hitPos, const osg::Vec3f& direction)
+        std::string_view zone, bool legsAllowed, const osg::Vec3f& hitPos, const osg::Vec3f& direction, float attackStrength)
     {
         if (corpse.isEmpty())
             return;
@@ -1194,6 +1194,21 @@ namespace MWLua
             data["legsAllowed"] = legsAllowed;
             data["hitPos"] = hitPos;
             data["direction"] = direction;
+            // What the same swing would have dealt the living, before armour and difficulty.
+            if (!attacker.isEmpty() && !weapon.isEmpty() && weapon.getType() == ESM::Weapon::sRecordId)
+            {
+                const ESM::Weapon* record = weapon.get<ESM::Weapon>()->mBase;
+                const auto& range = attackType == "slash" ? record->mData.mSlash
+                    : attackType == "chop"               ? record->mData.mChop
+                                                         : record->mData.mThrust;
+                float damage = range[0] + (range[1] - range[0]) * std::clamp(attackStrength, 0.f, 1.f);
+                MWMechanics::adjustWeaponDamage(damage, weapon, attacker);
+                MWMechanics::resistNormalWeapon(corpse, attacker, weapon, damage);
+                data["damage"] = damage;
+                const ESM::RefId skill = weapon.getClass().getEquipmentSkill(weapon);
+                if (attacker == MWMechanics::getPlayer() && Settings::game().mMeleeContactAlwaysHits && !skill.empty())
+                    data["weaponSkill"] = attacker.getClass().getSkill(attacker, skill);
+            }
             sendLocalEvent(corpse, "BrutalCorpseMeleeHit", data);
         });
     }

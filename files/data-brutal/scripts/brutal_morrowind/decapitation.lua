@@ -89,9 +89,10 @@ function M.considerCorpse(hit, victimCanDismember, victimIsPlayer, state)
             or not types.Weapon.objectIsInstance(hit.weapon) then return false, false end
         local weaponType = types.Weapon.record(hit.weapon).type
         if MELEE[weaponType] ~= true then return false, false end
-        -- A corpse takes no damage, so only the edge and the swing's direction count.
+        -- A corpse takes no damage, but the swing must be one that would have cut it alive.
         if isWarbandAttacker(hit.attacker) then
-            if BLUNT[weaponType] or hit.attackType ~= (CORPSE_ARMS[hit.zone] and 'chop' or 'slash') then
+            if BLUNT[weaponType] or hit.attackType ~= (CORPSE_ARMS[hit.zone] and 'chop' or 'slash')
+                or (hit.finalDamage or 0) < (hit.zone == 'waist' and WAIST_DAMAGE or LIMB_DAMAGE) then
                 return false, false
             end
         end

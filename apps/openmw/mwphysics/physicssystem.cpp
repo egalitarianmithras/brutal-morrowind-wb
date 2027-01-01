@@ -2051,7 +2051,8 @@ namespace MWPhysics
                         : attackType == ESM::Weapon::AT_Chop                          ? "chop"
                                                                                       : "thrust";
                     MWBase::Environment::get().getLuaManager()->corpseMeleeHit(
-                        attacker, bestPtr, weapon, kind, charged, weak, zone, caps.canSeverLegs, bestPoint, pushDir);
+                        attacker, bestPtr, weapon, kind, charged, weak, zone, caps.canSeverLegs, bestPoint, pushDir,
+                        attackStrength);
                 }
             }
         }

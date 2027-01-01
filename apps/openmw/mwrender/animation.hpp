@@ -9,6 +9,8 @@
 #include "../mwworld/movementdirection.hpp"
 #include "../mwworld/ptr.hpp"
 
+#include <algorithm>
+#include <array>
 #include <components/misc/strings/algorithm.hpp>
 #include <components/sceneutil/animblendrules.hpp>
 #include <components/sceneutil/controller.hpp>
@@ -199,7 +201,28 @@ namespace MWRender
 
             float getCompletion() const;
             float getTime() const { return *mTime; }
-            void setTime(float time) { *mTime = time; }
+            void setTime(float time)
+            {
+                *mTime = time;
+                if (mUpperTime)
+                    *mUpperTime = upperTime(time);
+            }
+
+            // A beast walking or standing runs on its own cycle, while Warband's torso and arms
+            // are laid over it: this is that second clip, kept at the same point of the cycle.
+            std::shared_ptr<AnimSource> mUpperSource;
+            std::shared_ptr<float> mUpperTime;
+            std::array<float, 4> mUpperKeys{}; // start, loop start, loop stop, stop
+            float upperTime(float time) const
+            {
+                const std::array<float, 4> own{ mStartTime, mLoopStartTime, mLoopStopTime, mStopTime };
+                int i = 0;
+                while (i < 2 && time > own[i + 1])
+                    ++i;
+                const float span = own[i + 1] - own[i];
+                const float at = span > 0.f ? std::clamp((time - own[i]) / span, 0.f, 1.f) : 0.f;
+                return mUpperKeys[i] + at * (mUpperKeys[i + 1] - mUpperKeys[i]);
+            }
             bool blendMaskContains(size_t blendMask) const { return (mBlendMask & (1 << blendMask)); }
             bool shouldLoop() const { return getTime() >= mLoopStopTime && mLoopingEnabled && mLoopCount > 0; }
         };
@@ -325,6 +348,13 @@ namespace MWRender
         // sourceInUse, less Warband's runs while Morrowind's are wanted.
         bool sourceServes(const AnimSource& source, std::string_view group) const;
         bool mVanillaRun = false;
+
+        // Argonians and Khajiit: legs and gait are their own, torso and arms are Warband's.
+        bool mBeastRig = false;
+        bool mBeastLegs = false; // off in first person, where no legs are seen
+        /// The sources in the order they are asked for a group: last added first, except that
+        /// a beast takes its own movement and Warband's everything else.
+        std::vector<std::shared_ptr<AnimSource>> sourcesFor(std::string_view group) const;
 
         osg::ref_ptr<SceneUtil::LightListCallback> mLightListCallback;
 

@@ -235,6 +235,17 @@ local function locationalRating(item)
     return rating + Actor.activeEffects(self):getEffect(core.magic.EFFECT_TYPE.Shield).magnitude
 end
 
+-- What a blow on the named spot would do past the armour, without wearing anything.
+local function damageThroughArmor(damage, hitSlot)
+    if damage <= 0 then return 0 end
+    if not (Actor.getBrutalOption('locationalDamage') and not Creature.objectIsInstance(self)) then
+        return I.Combat.adjustDamageForArmor(damage)
+    end
+    local item = pickRandomArmor(self, hitSlot)
+    local share = damage / (damage + math.max(0, locationalRating(item)))
+    return damage * math.max(share, core.getGMST('fCombatArmorMinMult'))
+end
+
 local function applyArmor(attack)
     local healthDamage = getDamage(attack, 'health')
     if healthDamage > 0 then
@@ -398,6 +409,7 @@ local interface = auxUtil.shallowCopy(I.Combat)
 interface.adjustDamageForArmor = function(damage, actor) return adjustDamageForArmor(damage, actor or self) end
 interface.adjustDamageForDifficulty = function(attack, defendant) return adjustDamageForDifficulty(attack, defendant or self) end
 interface.applyArmor = applyArmor
+interface.damageThroughArmor = damageThroughArmor
 interface.getArmorRating = function(actor) return getArmorRating(actor or self) end
 interface.getArmorSkill = getArmorSkill
 interface.getSkillAdjustedArmorRating = function(item, actor) return getSkillAdjustedArmorRating(item, actor or self) end

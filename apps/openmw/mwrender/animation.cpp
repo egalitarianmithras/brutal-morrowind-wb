@@ -1621,12 +1621,38 @@ namespace MWRender
         return true;
     }
 
+    namespace
+    {
+        bool isMovementGroup(std::string_view group)
+        {
+            for (std::string_view prefix : { "walk", "run", "sneak", "turn", "swim", "jump", "idle", "spellturn" })
+                if (group.starts_with(prefix))
+                    return true;
+            return false;
+        }
+    }
+
+    std::vector<std::shared_ptr<Animation::AnimSource>> Animation::sourcesFor(std::string_view group) const
+    {
+        std::vector<std::shared_ptr<AnimSource>> sources(mAnimSources.rbegin(), mAnimSources.rend());
+        if (mBeastRig)
+        {
+            const bool warband = !isMovementGroup(group);
+            std::stable_partition(
+                sources.begin(), sources.end(), [warband](const auto& source) { return source->mWarband == warband; });
+        }
+        return sources;
+    }
+
     bool Animation::isWarbandGroup(std::string_view group) const
     {
-        // The last source that has a group is the one that plays it.
-        for (auto it = mAnimSources.rbegin(); it != mAnimSources.rend(); ++it)
-            if (sourceServes(**it, group) && (*it)->getTextKeys().hasGroupStart(group))
-                return (*it)->mWarband;
+        // A beast's own legs set the pace of its steps.
+        if (mBeastRig && isMovementGroup(group) && hasVanillaGroup(group))
+            return false;
+        // The first source in order that has a group is the one that plays it.
+        for (const auto& source : sourcesFor(group))
+            if (sourceServes(*source, group) && source->getTextKeys().hasGroupStart(group))
+                return source->mWarband;
         return false;
     }
 
@@ -1721,11 +1747,11 @@ namespace MWRender
 
     float Animation::getStartTime(const std::string& groupname) const
     {
-        for (AnimSourceList::const_reverse_iterator iter(mAnimSources.rbegin()); iter != mAnimSources.rend(); ++iter)
+        for (const auto& source : sourcesFor(groupname))
         {
-            if (!sourceInUse(**iter))
+            if (!sourceInUse(*source))
                 continue;
-            const SceneUtil::TextKeyMap& keys = (*iter)->getTextKeys();
+            const SceneUtil::TextKeyMap& keys = source->getTextKeys();
 
             const auto found = keys.findGroupStart(groupname);
             if (found != keys.end())
@@ -1736,12 +1762,12 @@ namespace MWRender
 
     bool Animation::activeSourceHasTextKey(std::string_view owner, std::string_view key) const
     {
-        for (auto source = mAnimSources.rbegin(); source != mAnimSources.rend(); ++source)
+        for (const auto& source : sourcesFor(owner))
         {
-            if (!sourceInUse(**source))
+            if (!sourceInUse(*source))
                 continue;
             bool ownerFound = false, keyFound = false;
-            for (const auto& [time, text] : (*source)->getTextKeys())
+            for (const auto& [time, text] : source->getTextKeys())
             {
                 ownerFound = ownerFound || text.starts_with(owner);
                 keyFound = keyFound || text.starts_with(key);
@@ -1754,11 +1780,11 @@ namespace MWRender
 
     float Animation::getTextKeyTime(std::string_view textKey) const
     {
-        for (AnimSourceList::const_reverse_iterator iter(mAnimSources.rbegin()); iter != mAnimSources.rend(); ++iter)
+        for (const auto& source : sourcesFor(textKey.substr(0, textKey.find(':'))))
         {
-            if (!sourceInUse(**iter))
+            if (!sourceInUse(*source))
                 continue;
-            const SceneUtil::TextKeyMap& keys = (*iter)->getTextKeys();
+            const SceneUtil::TextKeyMap& keys = source->getTextKeys();
 
             for (auto iterKey = keys.begin(); iterKey != keys.end(); ++iterKey)
             {
@@ -1772,11 +1798,11 @@ namespace MWRender
 
     float Animation::getTextKeyTime(std::string_view group, std::string_view action) const
     {
-        for (auto iter = mAnimSources.rbegin(); iter != mAnimSources.rend(); ++iter)
+        for (const auto& source : sourcesFor(group))
         {
-            if (!sourceInUse(**iter))
+            if (!sourceInUse(*source))
                 continue;
-            for (const auto& [time, key] : (*iter)->getTextKeys())
+            for (const auto& [time, key] : source->getTextKeys())
                 if (key.starts_with(group) && std::string_view(key).substr(group.size()).starts_with(": ")
                     && std::string_view(key).substr(group.size() + 2).starts_with(action))
                     return time;
@@ -1915,10 +1941,10 @@ namespace MWRender
             return;
         }
 
-        /* Look in reverse; last-inserted source has priority. */
+        /* Last-inserted source has priority, but see sourcesFor. */
         AnimState state;
-        AnimSourceList::reverse_iterator iter(mAnimSources.rbegin());
-        for (; iter != mAnimSources.rend(); ++iter)
+        const auto sources = sourcesFor(groupname);
+        for (auto iter = sources.begin(); iter != sources.end(); ++iter)
         {
             if (!sourceServes(**iter, groupname))
                 continue;
@@ -1935,6 +1961,22 @@ namespace MWRender
                 state.mGroupname = groupname;
                 state.mStartKey = start;
                 state.mStopKey = stop;
+                if (mBeastRig && isMovementGroup(groupname) && !state.mSource->mWarband)
+                {
+                    for (const auto& upper : sources)
+                    {
+                        AnimState other;
+                        if (!upper->mWarband || !sourceServes(*upper, groupname)
+                            || !reset(other, upper->getTextKeys(), groupname, start, stop, startpoint, loopfallback))
+                            continue;
+                        state.mUpperSource = upper;
+                        state.mUpperTime = std::make_shared<float>(0.f);
+                        state.mUpperKeys
+                            = { other.mStartTime, other.mLoopStartTime, other.mLoopStopTime, other.mStopTime };
+                        state.setTime(state.getTime());
+                        break;
+                    }
+                }
                 if (state.mSource->mImportedDaggerArms)
                 {
                     auto& entries = state.mSource->mDaggerClockStarts;
@@ -2483,29 +2525,54 @@ namespace MWRender
         {
             AnimStateMap::const_iterator active = mStates.end();
 
-            AnimStateMap::const_iterator state = mStates.begin();
-            for (; state != mStates.end(); ++state)
+            // A beast's legs never take a Warband clip made for human ones, save to kick.
+            const bool ownLegs = mBeastLegs && blendMask == BoneGroup_LowerBody;
+            for (int pass = ownLegs ? 0 : 1; pass < 2 && active == mStates.end(); ++pass)
             {
-                if (!state->second.blendMaskContains(blendMask))
-                    continue;
-                if (state->second.mSource && state->second.mSource->mBodySyncOnly)
-                    continue;
+                AnimStateMap::const_iterator state = mStates.begin();
+                for (; state != mStates.end(); ++state)
+                {
+                    if (!state->second.blendMaskContains(blendMask))
+                        continue;
+                    if (state->second.mSource && state->second.mSource->mBodySyncOnly)
+                        continue;
+                    if (pass == 0 && state->second.mSource && state->second.mSource->mWarband
+                        && state->first != "brutal_kick")
+                        continue;
 
-                if (active == mStates.end()
-                    || active->second.mPriority[(BoneGroup)blendMask] < state->second.mPriority[(BoneGroup)blendMask])
-                    active = state;
+                    if (active == mStates.end()
+                        || active->second.mPriority[(BoneGroup)blendMask]
+                            < state->second.mPriority[(BoneGroup)blendMask])
+                        active = state;
+                }
+            }
+
+            // What these bones show: the state's own clip, or the one laid over a beast's torso.
+            AnimState shown;
+            if (active != mStates.end())
+            {
+                shown = active->second;
+                if (blendMask != BoneGroup_LowerBody && shown.mUpperSource)
+                {
+                    shown.mSource = shown.mUpperSource;
+                    shown.mTime = shown.mUpperTime;
+                    shown.mStartTime = shown.mUpperKeys[0];
+                    shown.mLoopStartTime = shown.mUpperKeys[1];
+                    shown.mLoopStopTime = shown.mUpperKeys[2];
+                    shown.mStopTime = shown.mUpperKeys[3];
+                }
             }
 
             mAnimationTimePtr[blendMask]->setTimePtr(
-                active == mStates.end() ? std::shared_ptr<float>() : active->second.mTime);
+                active == mStates.end() ? std::shared_ptr<float>() : shown.mTime);
 
             // add external controllers for the AnimSource active in this blend mask
             if (active != mStates.end())
             {
-                std::shared_ptr<AnimSource> animsrc = active->second.mSource;
+                std::shared_ptr<AnimSource> animsrc = shown.mSource;
                 const AnimBlendStateData stateData
-                    = { .mGroupname = active->second.mGroupname, .mStartKey = active->second.mStartKey,
-                          .mStartTime = active->second.mStartTime };
+                    = { .mGroupname = shown.mGroupname, .mStartKey = shown.mStartKey,
+                          .mStartTime = shown.mStartTime };
                 const bool player = mPtr == MWBase::Environment::get().getWorld()->getPlayerPtr();
                 const bool playerArm = player
                     && (blendMask == BoneGroup_LeftArm || blendMask == BoneGroup_RightArm);
@@ -2587,7 +2654,7 @@ namespace MWRender
                                     itemState = found;
                             if (!itemState)
                                 itemState = new DaggerItemState;
-                            const AnimState& itemOwner = active->second;
+                            const AnimState& itemOwner = shown;
                             const auto initial = animsrc->mDaggerClockStarts.find(itemOwner.mTime);
                             const float itemEntry = initial == animsrc->mDaggerClockStarts.end()
                                 ? itemOwner.mStartTime : initial->second;
@@ -2640,7 +2707,7 @@ namespace MWRender
                                 rules = primaryCrouchBlendRules(
                                     rules, primaryCameraAncestor, playerArm && animsrc->mImportedPairedArms);
                             callback = handleBlendTransform<NifAnimBlendController>(node, it->second,
-                                mAnimBlendControllers, stateData, rules, active->second);
+                                mAnimBlendControllers, stateData, rules, shown);
                         }
                         else if (playerArm || (!mPtr.isEmpty() && mPtr.getClass().isNpc()))
                             // A raw callback now owns this node. Its last displayed
@@ -2651,7 +2718,7 @@ namespace MWRender
                     else if (useSmoothAnims && dynamic_cast<osgAnimation::Bone*>(node.get()))
                     {
                         callback = handleBlendTransform<BoneAnimBlendController>(node, it->second,
-                            mBoneAnimBlendControllers, stateData, poseRules, active->second);
+                            mBoneAnimBlendControllers, stateData, poseRules, shown);
                     }
 
                     node->addUpdateCallback(callback);
@@ -2696,7 +2763,7 @@ namespace MWRender
         AnimStateMap::iterator state(mStates.find(groupname));
         if (state == mStates.end())
             return;
-        *state->second.mTime = time;
+        state->second.setTime(time);
         state->second.mSpeedMult = 0.f;
         state->second.mHeld = true;
         state->second.mPlaying = true;
@@ -2740,7 +2807,7 @@ namespace MWRender
     {
         if (auto timePtr = mAnimationTimePtr[boneGroup]->getTimePtr())
             for (auto& state : mStates)
-                if (state.second.mTime == timePtr)
+                if (state.second.mTime == timePtr || state.second.mUpperTime == timePtr)
                     return state.first;
         return "";
     }
@@ -2774,56 +2841,30 @@ namespace MWRender
         if (found != mAnimVelocities.end())
             return found->second;
 
-        // Look in reverse; last-inserted source has priority.
-        AnimSourceList::const_reverse_iterator animsrc(mAnimSources.rbegin());
-        for (; animsrc != mAnimSources.rend(); ++animsrc)
-        {
-            if (!sourceServes(**animsrc, groupname))
-                continue;
-            const SceneUtil::TextKeyMap& keys = (*animsrc)->getTextKeys();
-            if (keys.hasGroupStart(groupname))
-                break;
-        }
-        if (animsrc == mAnimSources.rend())
-            return 0.0f;
-
+        // Take the first source in order that has the group; if it has no velocity, keep looking.
         float velocity = 0.0f;
-        const SceneUtil::TextKeyMap& keys = (*animsrc)->getTextKeys();
-
-        const AnimSource::ControllerMap& ctrls = (*animsrc)->mControllerMap[0];
-        for (AnimSource::ControllerMap::const_iterator it = ctrls.begin(); it != ctrls.end(); ++it)
+        bool present = false;
+        for (const auto& source : sourcesFor(groupname))
         {
-            if (Misc::StringUtils::ciEqual(it->first, mAccumRoot->getName()))
+            if (!sourceServes(*source, groupname))
+                continue;
+            const SceneUtil::TextKeyMap& keys = source->getTextKeys();
+            present = present || keys.hasGroupStart(groupname);
+            if (!present)
+                continue;
+            for (const auto& [name, controller] : source->mControllerMap[0])
             {
-                velocity = calcAnimVelocity(keys, it->second, mAccumulate, groupname);
-                break;
-            }
-        }
-
-        // If there's no velocity, keep looking
-        if (!(velocity > 1.0f))
-        {
-            AnimSourceList::const_reverse_iterator animiter = mAnimSources.rbegin();
-            while (*animiter != *animsrc)
-                ++animiter;
-
-            while (!(velocity > 1.0f) && ++animiter != mAnimSources.rend())
-            {
-                if (!sourceServes(**animiter, groupname))
-                    continue;
-                const SceneUtil::TextKeyMap& keys2 = (*animiter)->getTextKeys();
-
-                const AnimSource::ControllerMap& ctrls2 = (*animiter)->mControllerMap[0];
-                for (AnimSource::ControllerMap::const_iterator it = ctrls2.begin(); it != ctrls2.end(); ++it)
+                if (Misc::StringUtils::ciEqual(name, mAccumRoot->getName()))
                 {
-                    if (Misc::StringUtils::ciEqual(it->first, mAccumRoot->getName()))
-                    {
-                        velocity = calcAnimVelocity(keys2, it->second, mAccumulate, groupname);
-                        break;
-                    }
+                    velocity = calcAnimVelocity(keys, controller, mAccumulate, groupname);
+                    break;
                 }
             }
+            if (velocity > 1.0f)
+                break;
         }
+        if (!present)
+            return 0.0f;
 
         mAnimVelocities.emplace(groupname, velocity);
 

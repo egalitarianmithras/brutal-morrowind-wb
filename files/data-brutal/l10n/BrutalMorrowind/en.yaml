@@ -131,7 +131,7 @@ normalDismembermentChanceDescription: "Base chance to sever a body part on an or
 fastAttackDismembermentChance: Light/fast attack dismemberment chance, %
 fastAttackDismembermentChanceDescription: "Base chance to sever a body part on an ordinary light or fast melee hit (1.5x higher for a strike to the neck). Set to 0 to disable dismemberment on light attacks."
 corpseDismemberment: Corpse dismemberment
-corpseDismembermentDescription: "Allow ordinary melee strikes to sever heads, torsos, and limbs on dead ragdoll bodies using the charged and light attack chances above."
+corpseDismembermentDescription: "Edged swings can also cut dead ragdoll bodies, under the same rules as a killing blow: the swing must be strong enough to deal the damage that would cut the living, and come from the right direction."
 damageFlash: Damage flash
 damageFlashDescription: "Briefly reddens the edges of the screen when the player takes damage."
 lowHealthVignette: Low health vignette

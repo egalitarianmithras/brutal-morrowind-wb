@@ -334,6 +334,21 @@ interface.brutalFeedbackStats = function()
         limbsMask=confirmedLimbMask ~= 0 and confirmedLimbMask or limbMask, limbSelections=limbSelections, legRoll=legRoll,
         corpseEligible = corpseEligible, corpseSelections = corpseSelections}
 end
+-- A corpse takes no damage, but its cuts are held to the living's thresholds: this is what
+-- the swing would have dealt.
+local CORPSE_ARMOR_SLOTS = {head = 'helmet', waist = 'cuirass', leftArm = 'leftPauldron',
+    rightArm = 'rightPauldron', leftLeg = 'greaves', rightLeg = 'greaves'}
+local function corpseBlowDamage(data)
+    local damage = data.damage or 0
+    if previous.damageThroughArmor then
+        damage = previous.damageThroughArmor(damage, CORPSE_ARMOR_SLOTS[data.zone])
+    end
+    local blow = {attacker = data.attacker, sourceType = 'melee', damage = {health = damage},
+        brutalWeaponDamageSkill = data.weaponSkill}
+    interface.adjustDamageForDifficulty(blow)
+    return blow.damage.health
+end
+
 return {
     interfaceName = 'Combat', interface = interface,
     eventHandlers = {
@@ -465,6 +480,7 @@ return {
             else
                 canDismember = types.NPC.objectIsInstance(self)
             end
+            data.finalDamage = corpseBlowDamage(data)
             local ok, selected, cutKind, limbBit = decapitation.considerCorpse(data, canDismember, false, {
                 headSevered = headDone,
                 torsoSevered = torsoDone,

@@ -88,6 +88,8 @@ local options={setting('enabled','checkbox'),setting('allowThirdPerson','checkbo
     setting('directionAssist','checkbox'),
     setting('warbandMovement','checkbox'),
     setting('guaranteedHits','checkbox'),
+    setting('nativeQols','checkbox'),
+    setting('playerBlockDifficulty','select',{l10n=L,items={'fair','easy','simple'}}),
     setting('brokenEquipment','checkbox'),
     setting('dismemberSlowMotion','checkbox'),
 }

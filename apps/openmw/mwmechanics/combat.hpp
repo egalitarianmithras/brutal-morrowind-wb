@@ -199,6 +199,8 @@ namespace MWMechanics
     float warbandWindupSeconds(const MWWorld::Ptr& actor, const MWWorld::Ptr& weapon);
     // Seconds before a weapon guard can stop anything: half the windup; none without balancing.
     float warbandGuardDelay(const MWWorld::Ptr& actor);
+    /// Native QoLs: a player with a weapon (or fists) raised is not open to an arrest talk.
+    bool isPlayerArmedForArrest(const MWWorld::Ptr& player);
 
     bool friendlyHit(const MWWorld::Ptr& attacker, const MWWorld::Ptr& target, bool complain);
 }

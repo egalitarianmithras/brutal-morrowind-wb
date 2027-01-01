@@ -11,6 +11,7 @@
 
 #include "actorutil.hpp"
 #include "character.hpp"
+#include "combat.hpp"
 #include "creaturestats.hpp"
 #include <components/settings/values.hpp>
 #include "npcstats.hpp"
@@ -74,6 +75,13 @@ namespace MWMechanics
             const auto& targetStats = target.getClass().getCreatureStats(target);
             if (Settings::game().mBrutalEnabled && targetStats.mBrutalClinchActive)
                 return false;
+            // An armed player gets no conversation: Actors::updateBrutalAdrenalineArrest
+            // turns this pursuit into a fight until the weapon is put away.
+            if (isPlayerArmedForArrest(target))
+            {
+                actor.getClass().getCreatureStats(actor).mWarbandArrestResisted = true;
+                return false;
+            }
             MWBase::Environment::get().getWindowManager()->pushGuiMode(
                 MWGui::GM_Dialogue, actor); // Arrest player when reached
             return true;

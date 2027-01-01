@@ -23,6 +23,8 @@
 
 #include <components/sceneutil/positionattitudetransform.hpp>
 
+#include <components/esm3/loadlock.hpp>
+#include <components/esm3/loadprob.hpp>
 #include <components/esm3/loadench.hpp>
 #include <components/esm3/loadmgef.hpp>
 #include <components/esm3/loadsoun.hpp>
@@ -1136,10 +1138,11 @@ namespace MWMechanics
                 holder.getClass().getInventoryStore(holder).unequipItem(weapon);
         }
 
-        bool parryMeleeAttack(const MWWorld::Ptr& attacker, const MWWorld::Ptr& blocker, float damage)
+        bool parryMeleeAttack(
+            const MWWorld::Ptr& attacker, const MWWorld::Ptr& blocker, float damage, bool anySide)
         {
             MWMechanics::CreatureStats& stats = blocker.getClass().getCreatureStats(blocker);
-            if (!isInFrontalGuard(attacker, blocker))
+            if (!anySide && !isInFrontalGuard(attacker, blocker))
             {
                 stats.mBrutalParryResult = BrutalParry_Broken;
                 return false; // The blow comes from outside the guard and lands.
@@ -1395,6 +1398,17 @@ namespace MWMechanics
             actor.getClass().getSkill(actor, weapon.getClass().getEquipmentSkill(weapon)));
     }
 
+    bool isPlayerArmedForArrest(const MWWorld::Ptr& player)
+    {
+        if (!Settings::game().mWarbandNativeQols || player != getPlayer()
+            || player.getClass().getCreatureStats(player).getDrawState() != DrawState::Weapon)
+            return false;
+        const auto& inventory = player.getClass().getInventoryStore(player);
+        const auto right = inventory.getSlot(MWWorld::InventoryStore::Slot_CarriedRight);
+        return right == inventory.end()
+            || (right->getType() != ESM::Lockpick::sRecordId && right->getType() != ESM::Probe::sRecordId);
+    }
+
     float warbandGuardDelay(const MWWorld::Ptr& actor)
     {
         if (!Warband::balancing() || !actor.getClass().isNpc() || !actor.getClass().hasInventoryStore(actor))
@@ -1404,7 +1418,7 @@ namespace MWMechanics
         if (right == inventory.end() || right->getType() != ESM::Weapon::sRecordId
             || getWeaponType(right->get<ESM::Weapon>()->mBase->mData.mType)->mWeaponClass != ESM::WeaponType::Melee)
             return 0.f;
-        return 0.5f * warbandWindupSeconds(actor, *right);
+        return 0.25f * warbandWindupSeconds(actor, *right);
     }
 
     bool warbandCanParry(const MWWorld::Ptr& actor)
@@ -1475,9 +1489,14 @@ namespace MWMechanics
                 && Warband::occupiesBothHands(right->get<ESM::Weapon>()->mBase->mData.mType);
             carriesShield = left != inventory.end() && left->getType() == ESM::Armor::sRecordId && !handsOccupied;
         }
+        // 0 fair, 1 easy, 2 simple; only the player's own blocking is ever eased.
+        const int ease = Warband::enabled() && blocker == getPlayer()
+            ? Settings::game().mWarbandBlockDifficulty.get()
+            : 0;
         // A weapon swept through its targets is stopped by the shield it touches, raised or not,
-        // and by nothing else that a shield does.
-        const bool meshContact = Warband::enabled() && carriesShield && !attacker.isEmpty()
+        // and by nothing else that a shield does. An eased raised shield covers the whole front.
+        const bool meshContact = !(ease > 0 && blockerStats.mBrutalBlockRaised)
+            && Warband::enabled() && carriesShield && !attacker.isEmpty()
             && attacker.getClass().getCreatureStats(attacker).mWarbandBladeResolving;
         if (meshContact && contactPart != ESM::PRT_Shield)
             return false;
@@ -1528,7 +1547,9 @@ namespace MWMechanics
             return false;
         if (activeBlock)
         {
-            if (!isInFrontalGuard(attacker, blocker))
+            // Simple: a weapon guard stops blows from any side.
+            const bool anySide = ease == 2 && !carriesShield;
+            if (!anySide && !isInFrontalGuard(attacker, blocker))
             {
                 if (playerGuard && blockerStats.mBrutalParry)
                     blockerStats.mBrutalParryResult = BrutalParry_Broken;
@@ -1539,7 +1560,11 @@ namespace MWMechanics
             if (Warband::enabled() && !carriesShield)
             {
                 // A raised guard shows its direction; an NPC's brace during its own swing does not.
-                if (playerGuard || blockerStats.mBrutalBlockRaised)
+                if (ease > 0)
+                {
+                    // Any direction will do.
+                }
+                else if (playerGuard || blockerStats.mBrutalBlockRaised)
                 {
                     const auto attack = static_cast<Warband::Direction>(
                         attacker.getClass().getCreatureStats(attacker).mWarbandAttackDir);
@@ -1653,7 +1678,7 @@ namespace MWMechanics
             }
         }
         if (playerGuard && blockerStats.mBrutalParry)
-            return parryMeleeAttack(attacker, blocker, damage);
+            return parryMeleeAttack(attacker, blocker, damage, ease == 2 && !carriesShield);
         if (npcGuard && blockerStats.mBrutalParry)
         {
             auto& inventory = blocker.getClass().getInventoryStore(blocker);
@@ -2071,8 +2096,11 @@ namespace MWMechanics
                 const auto shield = inventory.getSlot(MWWorld::InventoryStore::Slot_CarriedLeft);
                 if (shield == inventory.end() || shield->getType() != ESM::Armor::sRecordId)
                     return unblocked;
-                // A physical missile is stopped only by actually striking the shield.
-                if (flight != nullptr && !shieldHit)
+                // A physical missile is stopped only by actually striking the shield, unless the
+                // player's blocking is eased: then a raised shield covers the whole front.
+                const bool covers = player && Warband::enabled() && frontal && canBlockProjectile(blocker)
+                    && Settings::game().mWarbandBlockDifficulty.get() > 0;
+                if (flight != nullptr && !shieldHit && !covers)
                     return unblocked;
                 const auto* armor = shield->get<ESM::Armor>()->mBase;
                 const bool metal = isMetalShield(*armor);

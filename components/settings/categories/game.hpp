@@ -111,6 +111,8 @@ namespace Settings
         SettingValue<bool> mWarbandKatana{ mIndex, "Game", "warband katana animations" };
         SettingValue<bool> mWarbandMovement{ mIndex, "Game", "warband movement" };
         SettingValue<bool> mWarbandBrokenEquipment{ mIndex, "Game", "ragdoll broken equipment" };
+        SettingValue<bool> mWarbandNativeQols{ mIndex, "Game", "native qols" };
+        SettingValue<int> mWarbandBlockDifficulty{ mIndex, "Game", "player block difficulty" };
         SettingValue<bool> mBrutalSwapSideAttacks{ mIndex, "Game", "brutal swap side attacks" };
         SettingValue<float> mBrutalProjectileGravity{ mIndex, "Game", "brutal projectile gravity",
             makeClampSanitizerFloat(0, 2) };

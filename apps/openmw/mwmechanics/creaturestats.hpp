@@ -123,6 +123,8 @@ namespace MWMechanics
         // Transient: this guard left an arrest to fight an adrenaline-charged player who was
         // already fighting; it returns to the arrest when the player's adrenaline fades.
         bool mBrutalAdrenalineArrestCombat = false;
+        // Transient: this guard reached an armed player and fights instead of talking.
+        bool mWarbandArrestResisted = false;
         // Transient: cumulative actual HP restored on the player by active RestoreHealth
         // effects (spells, potions, scrolls, cast-when-used enchantments), excluding passive
         // equipment regen, abilities, and AbsorbHealth lifesteal.

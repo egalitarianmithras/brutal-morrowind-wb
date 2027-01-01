@@ -459,7 +459,8 @@ namespace MWMechanics
             {
                 if (mCaster == getPlayer())
                 {
-                    MWBase::Environment::get().getWindowManager()->messageBox("#{sMagicInsufficientCharge}");
+                    if (!Settings::game().mWarbandNativeQols)
+                        MWBase::Environment::get().getWindowManager()->messageBox("#{sMagicInsufficientCharge}");
 
                     // Failure sound
                     ESM::RefId school = ESM::Skill::Alteration;

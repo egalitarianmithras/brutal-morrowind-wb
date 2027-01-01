@@ -16,7 +16,7 @@ local native={
     npcStagger='npcStagger',woundedNpcs='woundedNpcs',npcFlee='npcFlee',npcWeaponPickup='npcWeaponPickup',hitRecovery='hitRecovery',
     staminaEnabled='stamina',staminaRegen='staminaRegen',staminaCombat='staminaCombat',
     staminaSprint='staminaSprint',staminaVanillaMovement='staminaVanillaMovement',
-    wallBounceEnabled='wallBounce',warbandKatanaAnimations='warbandKatana',warbandMovement='warbandMovement',brokenEquipment='brokenEquipment',clinchEnabled='clinch',dismemberment='dismemberment',
+    wallBounceEnabled='wallBounce',warbandKatanaAnimations='warbandKatana',warbandMovement='warbandMovement',brokenEquipment='brokenEquipment',nativeQols='nativeQols',clinchEnabled='clinch',dismemberment='dismemberment',
     slideEnabled='slide',combatSounds='combatSounds',heroVoice='heroVoice',deathVoiceInterrupt='deathVoiceInterrupt',fastAttacksEnabled='fastAttacks',
     swapSideAttacks='swapSideAttacks',
     bloodEffects='bloodEffects',sparkEffects='sparkEffects',kickAlwaysRagdoll='kickAlwaysRagdoll',
@@ -42,6 +42,8 @@ local function apply()
     types.Actor.setWarbandWalkRate(self,S.mode('warbandWalkRate'))
     types.Actor.setWarbandRunRate(self,S.mode('warbandRunRate'))
     types.Actor.setWarbandSoundVolume(self,S.mode('warbandSoundVolume'))
+    local blockLevels={fair=0,easy=1,simple=2}
+    types.Actor.setWarbandBlockDifficulty(self,blockLevels[S.mode('playerBlockDifficulty')] or 0)
     if types.Actor.setBrutalStaminaJump then
         local jumpModes={off=0,darkMessiah=1,vanilla=2}
         types.Actor.setBrutalStaminaJump(self,jumpModes[S.mode('staminaJump')] or 1)

@@ -1289,6 +1289,9 @@ namespace MWMechanics
         const auto& playerStats = player.getClass().getNpcStats(player);
         const bool charged = Settings::game().mBrutalEnabled && playerStats.mBrutalAdrenalineEffectActive
             && !playerStats.isDead();
+        const bool armed = isPlayerArmedForArrest(player);
+        const bool resisted = stats.mWarbandArrestResisted && armed;
+        stats.mWarbandArrestResisted = false;
         if (stats.mBrutalAdrenalineArrestCombat)
         {
             if (!sequence.isInCombat(player))
@@ -1296,7 +1299,7 @@ namespace MWMechanics
                 stats.mBrutalAdrenalineArrestCombat = false;
                 return;
             }
-            if (charged)
+            if (charged || armed)
                 return;
             // The adrenaline has faded: the guard goes back to the arrest, unless the
             // bounty has meanwhile reached the level guards attack on sight.
@@ -1313,6 +1316,13 @@ namespace MWMechanics
                 if (bounty > 0)
                     sequence.stack(AiPursue(player), guard);
             }
+            return;
+        }
+        if (resisted && sequence.isInPursuit() && !sequence.isInCombat(player))
+        {
+            sequence.stopPursuit();
+            MWBase::Environment::get().getMechanicsManager()->startCombat(
+                guard, player, &cachedAllies.getActorsSidingWith(player), true);
             return;
         }
         if (!charged || playerStats.mBrutalClinchActive || !sequence.isInPursuit() || sequence.isInCombat(player))
@@ -1352,7 +1362,7 @@ namespace MWMechanics
         const auto world = MWBase::Environment::get().getWorld();
 
         if (actorClass.isClass(ptr, "Guard") && (Settings::game().mBrutalEnabled
-                || creatureStats.mBrutalAdrenalineArrestCombat))
+                || Settings::game().mWarbandNativeQols || creatureStats.mBrutalAdrenalineArrestCombat))
             updateBrutalAdrenalineArrest(ptr, cachedAllies);
 
         if (actorClass.isClass(ptr, "Guard") && !creatureStats.getAiSequence().isInPursuit()

@@ -91,6 +91,13 @@ directionAssist: Attack direction assist
 directionAssistDescription: "Shows the chosen attack or block direction under the crosshair."
 warbandKatanaAnimations: Gekokujo katana animations
 warbandKatanaAnimationsDescription: "Katanas and dai-katanas use the Gekokujo Daimyo Edition animations, if you imported them."
+nativeQols: Native QoLs
+nativeQolsDescription: "Guards attack a player with a weapon out instead of starting the arrest talk, and arrest once it is put away. An enchanted weapon out of charge gives only its failure sound."
+playerBlockDifficulty: Player blocking
+playerBlockDifficultyDescription: "Fair: the block direction must match the attack. Easy: any direction blocks a melee attack from the front, and a raised shield also stops arrows and thrown weapons from the front. Simple: any direction blocks melee from any side; shields as on Easy."
+fair: Fair
+easy: Easy
+simple: Simple
 brokenEquipment: Ragdoll broken equipment
 brokenEquipmentDescription: "A worn piece of armour, shield or weapon that reaches zero condition falls off its wearer instead of going to the inventory. Requires ragdoll."
 warbandMovement: Morrowind Warband Movement

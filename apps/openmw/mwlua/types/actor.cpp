@@ -586,8 +586,15 @@ namespace MWLua
                 {"swapSideAttacks", g.mBrutalSwapSideAttacks},
                 {"objectGrab", g.mBrutalObjectGrab}, {"warbandKatana", g.mWarbandKatana},
                 {"warbandMovement", g.mWarbandMovement},
-                {"brokenEquipment", g.mWarbandBrokenEquipment}
+                {"brokenEquipment", g.mWarbandBrokenEquipment},
+                {"nativeQols", g.mWarbandNativeQols}
             };
+        };
+        actor["setWarbandBlockDifficulty"] = [context](const SelfObject& self, int level) {
+            if (self.ptr() != MWMechanics::getPlayer())
+                throw std::runtime_error("Brutal options require player SELF");
+            context.mLuaManager->addAction(
+                [level] { Settings::game().mWarbandBlockDifficulty.set(std::clamp(level, 0, 2)); });
         };
         actor["setBrutalRagdollWeaponDrop"] = [context](const SelfObject& self, float chance) {
             if (self.ptr() != MWMechanics::getPlayer())
@@ -732,6 +739,7 @@ namespace MWLua
                 g.mWarbandKatana.set(on("warbandKatana"));
                 g.mWarbandMovement.set(on("warbandMovement"));
                 g.mWarbandBrokenEquipment.set(on("brokenEquipment"));
+                g.mWarbandNativeQols.set(on("nativeQols"));
                 g.mBrutalControlsEnabled.set(on("controlsEnabled"));
                 g.mBrutalSlide.set(on("slide"));
                 g.mBrutalClinch.set(on("clinch"));

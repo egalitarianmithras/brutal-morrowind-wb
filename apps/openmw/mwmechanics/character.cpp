@@ -8907,6 +8907,9 @@ namespace MWMechanics
                         Log(Debug::Warning) << "Death ragdoll rejected for " << mPtr.getCellRef().getRefId()
                             << ": " << error.what();
                     }
+                    if (!physical && mPtr == getPlayer())
+                        Log(Debug::Warning) << "Player death ragdoll did not start (full body: "
+                                            << (playerAnimation && playerAnimation->hasPlayerDeathView()) << ")";
                     if (!physical && (mPtr == getPlayer() || !mPtr.getClass().isNpc()))
                     {
                         // A player or creature with an unsupported rig can still use the normal death animation.
@@ -8942,6 +8945,9 @@ namespace MWMechanics
             }
             if (mPtr == getPlayer())
             {
+                Log(Debug::Info) << "Player died without ragdoll (ragdoll setting: "
+                                 << Settings::game().mBrutalRagdoll.get() << ", death scene: " << brutalPlayerDeathScene()
+                                 << ")";
                 const auto world = MWBase::Environment::get().getWorld();
                 world->enableActorCollision(mPtr, true);
                 if (auto* camera = world->getCamera())

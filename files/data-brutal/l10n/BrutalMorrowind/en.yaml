@@ -98,6 +98,10 @@ playerBlockDifficultyDescription: "Fair: the block direction must match the atta
 fair: Fair
 easy: Easy
 simple: Simple
+locationalDamage: Locational Damage System
+locationalDamageDescription: "Only the armor covering the spot that was hit protects, by its base rating and your armor skill, or your Unarmored skill if the spot is bare. At most 75% of a blow is stopped. Only that piece wears, by half of what it stopped."
+playerRagdollDeath: Player ragdoll on death
+playerRagdollDeathDescription: "With Ragdoll on, your body falls physically when you die, with the death camera, even if Player death scene is off."
 brokenEquipment: Ragdoll broken equipment
 brokenEquipmentDescription: "A worn piece of armour, shield or weapon that reaches zero condition falls off its wearer instead of going to the inventory. Requires ragdoll."
 warbandMovement: Morrowind Warband Movement

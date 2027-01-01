@@ -62,6 +62,78 @@ namespace MWLua
 {
     namespace
     {
+        // The equipment slot, by name, that covers a struck body part.
+        std::string_view armorSlotName(int part)
+        {
+            switch (part)
+            {
+                case ESM::PRT_Head:
+                case ESM::PRT_Hair:
+                case ESM::PRT_Neck:
+                    return "helmet";
+                case ESM::PRT_Cuirass:
+                    return "cuirass";
+                case ESM::PRT_Groin:
+                case ESM::PRT_Skirt:
+                case ESM::PRT_RKnee:
+                case ESM::PRT_LKnee:
+                case ESM::PRT_RLeg:
+                case ESM::PRT_LLeg:
+                case ESM::PRT_Tail:
+                    return "greaves";
+                case ESM::PRT_RHand:
+                case ESM::PRT_RWrist:
+                case ESM::PRT_RForearm:
+                    return "rightGauntlet";
+                case ESM::PRT_LHand:
+                case ESM::PRT_LWrist:
+                case ESM::PRT_LForearm:
+                    return "leftGauntlet";
+                case ESM::PRT_RUpperarm:
+                case ESM::PRT_RPauldron:
+                    return "rightPauldron";
+                case ESM::PRT_LUpperarm:
+                case ESM::PRT_LPauldron:
+                    return "leftPauldron";
+                case ESM::PRT_RFoot:
+                case ESM::PRT_LFoot:
+                case ESM::PRT_RAnkle:
+                case ESM::PRT_LAnkle:
+                    return "boots";
+                case ESM::PRT_Shield:
+                    return "shield";
+                default:
+                    return {};
+            }
+        }
+
+        // The player has no body to meet in first person, so the part is read from where on
+        // the upright figure the blow or missile arrived: by height, and by distance to the side.
+        int playerHitPart(const MWWorld::Ptr& player, const osg::Vec3f& hit)
+        {
+            const float height = 2.f * MWBase::Environment::get().getWorld()->getHalfExtents(player).z();
+            if (height <= 0.f || hit.length2() == 0.f)
+                return -1;
+            const osg::Vec3f offset = hit - player.getRefData().getPosition().asVec3();
+            const float up = offset.z() / height;
+            const osg::Vec3f right
+                = osg::Quat(player.getRefData().getPosition().rot[2], osg::Vec3f(0, 0, -1)) * osg::Vec3f(1, 0, 0);
+            const float side = offset * right / height;
+            if (up > 0.84f)
+                return ESM::PRT_Head;
+            if (std::abs(side) > 0.12f && up > 0.38f)
+            {
+                if (up > 0.66f)
+                    return side > 0.f ? ESM::PRT_RPauldron : ESM::PRT_LPauldron;
+                return side > 0.f ? ESM::PRT_RForearm : ESM::PRT_LForearm;
+            }
+            if (up > 0.52f)
+                return ESM::PRT_Cuirass;
+            if (up > 0.14f)
+                return ESM::PRT_RLeg;
+            return ESM::PRT_RFoot;
+        }
+
         std::string_view rangedHitZone(int part)
         {
             switch (part)
@@ -923,6 +995,23 @@ namespace MWLua
             if (classifyAnatomy)
                 headContact = classifyMeleeHeadContact(attacker, victim, hitPos, contactPart);
             data["brutalContactPart"] = contactPart;
+            if (game.mWarbandLocationalDamage && successful && victim.getClass().isNpc())
+            {
+                // Only a traced weapon or missile says where it landed. Other blows, such as
+                // a creature's, are left for the script to place at random.
+                const bool traced = sourceType == MWMechanics::DamageSourceType::Ranged
+                    || (!attacker.isEmpty()
+                        && (attacker == MWMechanics::getPlayer()
+                            || attacker.getClass().getCreatureStats(attacker).mWarbandBladeResolving));
+                if (traced)
+                {
+                    int part = contactPart;
+                    if (part < 0 && victim == MWMechanics::getPlayer())
+                        part = playerHitPart(victim, hitPos);
+                    if (const std::string_view slot = armorSlotName(part); !slot.empty())
+                        data["warbandHitSlot"] = slot;
+                }
+            }
             if (rangedContact)
             {
                 data["brutalContactNormal"] = *contactNormal;

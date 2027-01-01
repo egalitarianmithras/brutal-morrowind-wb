@@ -135,8 +135,8 @@ local function burst(kind, position, attack)
     if kind == 'blood' then bloodRequests = bloodRequests + 1 else sparkRequests = sparkRequests + 1 end
 end
 
-interface.pickRandomArmor = function(actor)
-    local item = previous.pickRandomArmor(actor)
+interface.pickRandomArmor = function(actor, hitSlot)
+    local item = previous.pickRandomArmor(actor, hitSlot)
     if currentAttack then selectedArmor = item end
     return item
 end

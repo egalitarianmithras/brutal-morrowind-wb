@@ -16,7 +16,7 @@ local native={
     npcStagger='npcStagger',woundedNpcs='woundedNpcs',npcFlee='npcFlee',npcWeaponPickup='npcWeaponPickup',hitRecovery='hitRecovery',
     staminaEnabled='stamina',staminaRegen='staminaRegen',staminaCombat='staminaCombat',
     staminaSprint='staminaSprint',staminaVanillaMovement='staminaVanillaMovement',
-    wallBounceEnabled='wallBounce',warbandKatanaAnimations='warbandKatana',warbandMovement='warbandMovement',brokenEquipment='brokenEquipment',nativeQols='nativeQols',clinchEnabled='clinch',dismemberment='dismemberment',
+    wallBounceEnabled='wallBounce',warbandKatanaAnimations='warbandKatana',warbandMovement='warbandMovement',brokenEquipment='brokenEquipment',nativeQols='nativeQols',locationalDamage='locationalDamage',playerRagdollDeath='playerRagdollDeath',clinchEnabled='clinch',dismemberment='dismemberment',
     slideEnabled='slide',combatSounds='combatSounds',heroVoice='heroVoice',deathVoiceInterrupt='deathVoiceInterrupt',fastAttacksEnabled='fastAttacks',
     swapSideAttacks='swapSideAttacks',
     bloodEffects='bloodEffects',sparkEffects='sparkEffects',kickAlwaysRagdoll='kickAlwaysRagdoll',

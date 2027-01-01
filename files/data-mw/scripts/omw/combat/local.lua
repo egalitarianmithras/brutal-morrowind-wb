@@ -135,7 +135,23 @@ local function adjustDamageForArmor(damage, actor)
     return damage * math.max(x, core.getGMST('fCombatArmorMinMult'))
 end
 
-local function pickRandomArmor(actor)
+-- The slots the engine names for a blow whose place is known.
+local hitSlots = {
+    helmet = Actor.EQUIPMENT_SLOT.Helmet,
+    cuirass = Actor.EQUIPMENT_SLOT.Cuirass,
+    greaves = Actor.EQUIPMENT_SLOT.Greaves,
+    boots = Actor.EQUIPMENT_SLOT.Boots,
+    leftGauntlet = Actor.EQUIPMENT_SLOT.LeftGauntlet,
+    rightGauntlet = Actor.EQUIPMENT_SLOT.RightGauntlet,
+    leftPauldron = Actor.EQUIPMENT_SLOT.LeftPauldron,
+    rightPauldron = Actor.EQUIPMENT_SLOT.RightPauldron,
+    shield = Actor.EQUIPMENT_SLOT.CarriedLeft,
+}
+
+local function pickRandomArmor(actor, hitSlot)
+    if hitSlot and hitSlots[hitSlot] then
+        return Actor.getEquipment(actor, hitSlots[hitSlot])
+    end
     local slot = nil
     local roll = math.random(0, 99) -- randIntUniform(0, 100)
     if roll >= 90 then
@@ -205,13 +221,39 @@ local function warbandHitSounds(attack)
     return #files > 0 and files or nil
 end
 
+-- Locational damage: only what covers the struck spot protects. Condition is not part of
+-- the rating; the Shield spell still adds to it.
+local function locationalRating(item)
+    local rating
+    if item and Armor.objectIsInstance(item) and not (Armor.record(item).health > 0
+            and types.Item.itemData(item).condition <= 0) then
+        rating = I.Combat.getSkillAdjustedArmorRating(item)
+    else
+        local unarmored = getSkill(self, 'unarmored')
+        rating = (core.getGMST('fUnarmoredBase1') * unarmored) * (core.getGMST('fUnarmoredBase2') * unarmored)
+    end
+    return rating + Actor.activeEffects(self):getEffect(core.magic.EFFECT_TYPE.Shield).magnitude
+end
+
 local function applyArmor(attack)
     local healthDamage = getDamage(attack, 'health')
     if healthDamage > 0 then
-        local healthDamageAdjusted = I.Combat.adjustDamageForArmor(healthDamage)
-        local diff = math.floor(healthDamageAdjusted - healthDamage)
+        local locational = Actor.getBrutalOption('locationalDamage') and not Creature.objectIsInstance(self)
+        local item, healthDamageAdjusted, diff
+        if locational then
+            item = I.Combat.pickRandomArmor(nil, attack.warbandHitSlot)
+            local share = healthDamage / (healthDamage + math.max(0, locationalRating(item)))
+            healthDamageAdjusted = healthDamage * math.max(share, core.getGMST('fCombatArmorMinMult'))
+            -- The struck piece wears by half of what it stopped.
+            diff = -math.ceil((healthDamage - healthDamageAdjusted) * 0.5 - 0.001)
+        else
+            healthDamageAdjusted = I.Combat.adjustDamageForArmor(healthDamage)
+            diff = math.floor(healthDamageAdjusted - healthDamage)
+        end
         setDamage(attack, 'health', math.max(healthDamageAdjusted, 1))
-        local item = I.Combat.pickRandomArmor()
+        if not locational then
+            item = I.Combat.pickRandomArmor()
+        end
         local skillid = I.Combat.getArmorSkill(item)
         attack.warbandArmoured = skillid == 'mediumarmor' or skillid == 'heavyarmor'
         if I.SkillProgression then
@@ -361,7 +403,7 @@ interface.getArmorSkill = getArmorSkill
 interface.getSkillAdjustedArmorRating = function(item, actor) return getSkillAdjustedArmorRating(item, actor or self) end
 interface.getEffectiveArmorRating = function(item, actor) return getEffectiveArmorRating(item, actor or self) end
 interface.spawnBloodEffect = spawnBloodEffect
-interface.pickRandomArmor = function(actor) return pickRandomArmor(actor or self) end
+interface.pickRandomArmor = function(actor, hitSlot) return pickRandomArmor(actor or self, hitSlot) end
 
 return {
     interfaceName = 'Combat',

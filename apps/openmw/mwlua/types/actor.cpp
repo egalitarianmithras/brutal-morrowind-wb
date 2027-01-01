@@ -587,7 +587,9 @@ namespace MWLua
                 {"objectGrab", g.mBrutalObjectGrab}, {"warbandKatana", g.mWarbandKatana},
                 {"warbandMovement", g.mWarbandMovement},
                 {"brokenEquipment", g.mWarbandBrokenEquipment},
-                {"nativeQols", g.mWarbandNativeQols}
+                {"nativeQols", g.mWarbandNativeQols},
+                {"locationalDamage", g.mWarbandLocationalDamage},
+                {"playerRagdollDeath", g.mWarbandPlayerRagdoll}
             };
         };
         actor["setWarbandBlockDifficulty"] = [context](const SelfObject& self, int level) {
@@ -740,6 +742,8 @@ namespace MWLua
                 g.mWarbandMovement.set(on("warbandMovement"));
                 g.mWarbandBrokenEquipment.set(on("brokenEquipment"));
                 g.mWarbandNativeQols.set(on("nativeQols"));
+                g.mWarbandLocationalDamage.set(on("locationalDamage"));
+                g.mWarbandPlayerRagdoll.set(on("playerRagdollDeath"));
                 g.mBrutalControlsEnabled.set(on("controlsEnabled"));
                 g.mBrutalSlide.set(on("slide"));
                 g.mBrutalClinch.set(on("clinch"));

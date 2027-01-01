@@ -26,7 +26,10 @@ namespace MWMechanics
 
     inline bool brutalPlayerDeathScene()
     {
-        return Settings::game().mBrutalEnabled && Settings::game().mBrutalPlayerDeathScene;
+        // A ragdolling player needs the death scene's full body and camera.
+        return Settings::game().mBrutalEnabled
+            && (Settings::game().mBrutalPlayerDeathScene
+                || (Settings::game().mBrutalRagdoll && Settings::game().mWarbandPlayerRagdoll));
     }
 
     // Requested dual-wield preference is owned by the permanent Lua settings section.

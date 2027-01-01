@@ -90,6 +90,8 @@ local options={setting('enabled','checkbox'),setting('allowThirdPerson','checkbo
     setting('guaranteedHits','checkbox'),
     setting('nativeQols','checkbox'),
     setting('playerBlockDifficulty','select',{l10n=L,items={'fair','easy','simple'}}),
+    setting('locationalDamage','checkbox'),
+    setting('playerRagdollDeath','checkbox'),
     setting('brokenEquipment','checkbox'),
     setting('dismemberSlowMotion','checkbox'),
 }

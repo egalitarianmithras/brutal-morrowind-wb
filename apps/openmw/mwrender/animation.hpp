@@ -352,6 +352,13 @@ namespace MWRender
         // Argonians and Khajiit: legs and gait are their own, torso and arms are Warband's.
         bool mBeastRig = false;
         bool mBeastLegs = false; // off in first person, where no legs are seen
+        // Lowers a sneaking beast to the height of a sneaking man, its feet left where they are.
+        osg::ref_ptr<osg::Callback> mCrouchCallback;
+        osg::observer_ptr<osg::Node> mCrouchRoot;
+        std::vector<std::pair<osg::ref_ptr<osg::MatrixTransform>, osg::Matrix>> mCrouchSaved;
+        float mCrouchDrop = 0.f;
+        double mCrouchClock = -1.0;
+        void installBeastCrouch();
         /// The sources in the order they are asked for a group: last added first, except that
         /// a beast takes its own movement and Warband's everything else.
         std::vector<std::shared_ptr<AnimSource>> sourcesFor(std::string_view group) const;
@@ -494,6 +501,10 @@ namespace MWRender
         /// Play run groups from other sources than Warband's. Returns whether this changed.
         bool setVanillaRun(bool vanilla);
         bool hasVanillaGroup(std::string_view group) const;
+        /// Called around each update of the skeleton; see installBeastCrouch.
+        void restoreBeastCrouch();
+        void applyBeastCrouch(double time);
+
         bool isWarbandGroup(std::string_view group) const;
         bool setNpcCombatWalking(bool inCombat);
         bool isBrutalWounded() const { return mBrutalWounded; }

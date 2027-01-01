@@ -1811,9 +1811,6 @@ namespace MWRender
             addSingleAnimSource("animations/brutal_npc/brutal_standup_back.kf", smodel, true);
         }
 
-        if (mBeastLegs)
-            installBeastCrouch();
-
         mWeaponAnimationTime->updateStartTime();
         updateBodyAwareness();
         updatePlayerShadow();

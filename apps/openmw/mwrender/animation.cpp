@@ -1280,10 +1280,6 @@ namespace MWRender
 
     Animation::~Animation()
     {
-        osg::ref_ptr<osg::Node> crouched;
-        if (mCrouchRoot.lock(crouched))
-            crouched->removeUpdateCallback(mCrouchCallback);
-
         removeStuckProjectiles();
         removeFromSceneImpl();
     }
@@ -1636,170 +1632,6 @@ namespace MWRender
         }
     }
 
-    namespace
-    {
-        // The neck of Morrowind's own sneaking man stands about this high above his feet.
-        constexpr float sSneakNeckHeight = 101.f;
-        constexpr float sMaxCrouchDrop = 40.f;
-
-        class BeastCrouchCallback : public SceneUtil::NodeCallback<BeastCrouchCallback>
-        {
-        public:
-            explicit BeastCrouchCallback(Animation& owner)
-                : mOwner(owner)
-            {
-            }
-            void operator()(osg::Node* node, osg::NodeVisitor* nv)
-            {
-                mOwner.restoreBeastCrouch();
-                traverse(node, nv);
-                mOwner.applyBeastCrouch(nv->getFrameStamp() ? nv->getFrameStamp()->getSimulationTime() : 0.0);
-            }
-
-        private:
-            Animation& mOwner;
-        };
-
-        osg::Matrix matrixBelow(const osg::Node* node, const osg::Node* root)
-        {
-            osg::Matrix result;
-            while (node && node != root)
-            {
-                if (const osg::Transform* transform = node->asTransform())
-                    if (const osg::MatrixTransform* matrix = transform->asMatrixTransform())
-                        result.postMult(matrix->getMatrix());
-                node = node->getNumParents() > 0 ? node->getParent(0) : nullptr;
-            }
-            return result;
-        }
-    }
-
-    void Animation::installBeastCrouch()
-    {
-        if (!mObjectRoot || mCrouchRoot.get() == mObjectRoot.get())
-            return;
-        osg::ref_ptr<osg::Node> previous;
-        if (mCrouchRoot.lock(previous))
-            previous->removeUpdateCallback(mCrouchCallback);
-        mCrouchSaved.clear();
-        mCrouchDrop = 0.f;
-        if (!mCrouchCallback)
-            mCrouchCallback = new BeastCrouchCallback(*this);
-        mObjectRoot->addUpdateCallback(mCrouchCallback);
-        mCrouchRoot = mObjectRoot.get();
-    }
-
-    void Animation::restoreBeastCrouch()
-    {
-        // A ragdoll owns the bones: nothing of ours may be written back over it.
-        if (!mRagdollPose)
-            for (const auto& [node, matrix] : mCrouchSaved)
-                node->setMatrix(matrix);
-        mCrouchSaved.clear();
-    }
-
-    void Animation::applyBeastCrouch(double time)
-    {
-        const float elapsed
-            = mCrouchClock < 0.0 ? 0.f : std::clamp(static_cast<float>(time - mCrouchClock), 0.f, 0.1f);
-        mCrouchClock = time;
-        if (!mBeastLegs || mRagdollPose)
-        {
-            mCrouchDrop = 0.f;
-            return;
-        }
-        const NodeMap& nodes = getNodeMap();
-        const auto find = [&](const char* name) -> osg::MatrixTransform* {
-            const auto found = nodes.find(name);
-            return found == nodes.end() ? nullptr : found->second.get();
-        };
-        osg::MatrixTransform* root = find("bip01");
-        osg::MatrixTransform* neck = find("bip01 neck");
-        if (!root || !neck)
-            return;
-
-        const std::string_view legs = getActiveGroup(BoneGroup_LowerBody);
-        float target = 0.f;
-        if (legs.starts_with("sneak") || legs.starts_with("idlesneak"))
-            target = std::clamp(static_cast<float>(matrixBelow(neck, mObjectRoot).getTrans().z()) - sSneakNeckHeight,
-                0.f, sMaxCrouchDrop);
-        mCrouchDrop += (target - mCrouchDrop) * std::min(1.f, elapsed * 10.f);
-        if (mCrouchDrop < 0.1f)
-            return;
-
-        struct Leg
-        {
-            osg::MatrixTransform* mThigh;
-            osg::MatrixTransform* mCalf;
-            osg::MatrixTransform* mFoot;
-            osg::Matrix mFootWorld;
-        };
-        std::vector<Leg> legsFound;
-        for (const auto& names : { std::array{ "bip01 l thigh", "bip01 l calf", "bip01 l foot" },
-                 std::array{ "bip01 r thigh", "bip01 r calf", "bip01 r foot" } })
-        {
-            Leg leg{ find(names[0]), find(names[1]), find(names[2]), {} };
-            if (!leg.mThigh || !leg.mCalf || !leg.mFoot)
-                return;
-            leg.mFootWorld = matrixBelow(leg.mFoot, mObjectRoot);
-            legsFound.push_back(leg);
-        }
-
-        const auto keep = [&](osg::MatrixTransform* node) { mCrouchSaved.emplace_back(node, node->getMatrix()); };
-        const auto place = [&](osg::MatrixTransform* node, const osg::Matrix& world) {
-            const osg::Node* parent = node->getNumParents() > 0 ? node->getParent(0) : nullptr;
-            node->setMatrix(world * osg::Matrix::inverse(matrixBelow(parent, mObjectRoot)));
-        };
-
-        keep(root);
-        place(root, matrixBelow(root, mObjectRoot) * osg::Matrix::translate(0.0, 0.0, -mCrouchDrop));
-
-        // Bend each knee further, in the plane it already bends in, until the foot is back.
-        for (const Leg& leg : legsFound)
-        {
-            const osg::Matrix thighWorld = matrixBelow(leg.mThigh, mObjectRoot);
-            const osg::Matrix calfWorld = matrixBelow(leg.mCalf, mObjectRoot);
-            const osg::Vec3d hip = thighWorld.getTrans();
-            const osg::Vec3d knee = calfWorld.getTrans();
-            const osg::Vec3d ankle = leg.mFootWorld.getTrans();
-            const osg::Vec3d oldAnkle = matrixBelow(leg.mFoot, mObjectRoot).getTrans();
-            const double upper = (knee - hip).length();
-            const double lower = (oldAnkle - knee).length();
-            osg::Vec3d toAnkle = ankle - hip;
-            const double reach = toAnkle.length();
-            if (upper < 1e-3 || lower < 1e-3 || reach < 1e-3)
-                continue;
-            toAnkle /= reach;
-            const double length = std::clamp(reach, std::abs(upper - lower) + 0.5, upper + lower - 0.01);
-            osg::Vec3d pole = knee - hip;
-            pole -= toAnkle * (pole * toAnkle);
-            if (pole.length2() < 1e-6)
-                pole = osg::Vec3d(0.0, 1.0, 0.0) - toAnkle * toAnkle.y();
-            pole.normalize();
-            const double cosine
-                = std::clamp((upper * upper + length * length - lower * lower) / (2 * upper * length), -1.0, 1.0);
-            const osg::Vec3d newKnee
-                = hip + toAnkle * (upper * cosine) + pole * (upper * std::sqrt(1 - cosine * cosine));
-
-            osg::Quat turnThigh;
-            turnThigh.makeRotate(knee - hip, newKnee - hip);
-            osg::Quat turnCalf;
-            turnCalf.makeRotate(turnThigh * (oldAnkle - knee), hip + toAnkle * length - newKnee);
-
-            keep(leg.mThigh);
-            keep(leg.mCalf);
-            keep(leg.mFoot);
-            place(leg.mThigh,
-                thighWorld * osg::Matrix::translate(-hip) * osg::Matrix::rotate(turnThigh)
-                    * osg::Matrix::translate(hip));
-            place(leg.mCalf,
-                calfWorld * osg::Matrix::translate(-knee) * osg::Matrix::rotate(turnThigh)
-                    * osg::Matrix::rotate(turnCalf) * osg::Matrix::translate(newKnee));
-            // The foot keeps the place and the angle it had on the ground.
-            place(leg.mFoot, leg.mFootWorld);
-        }
-    }
-
     std::vector<std::shared_ptr<Animation::AnimSource>> Animation::sourcesFor(std::string_view group) const
     {
         std::vector<std::shared_ptr<AnimSource>> sources(mAnimSources.rbegin(), mAnimSources.rend());
@@ -2129,9 +1961,9 @@ namespace MWRender
                 state.mGroupname = groupname;
                 state.mStartKey = start;
                 state.mStopKey = stop;
-                // Jumping, falling and sneaking with a one-handed weapon keep the beast's whole
-                // clip: Warband's upper body looks stiff on them.
-                const bool wholeOwn = groupname.starts_with("jump")
+                // Jumping, falling, sneaking with a one-handed weapon and standing with it ready
+                // keep the beast's whole clip: Warband's upper body looks stiff or clips on them.
+                const bool wholeOwn = groupname.starts_with("jump") || groupname == "idle1h" || groupname == "idle1s"
                     || (groupname.starts_with("sneak") && groupname.ends_with("1h"));
                 if (mBeastRig && !wholeOwn && isMovementGroup(groupname) && !state.mSource->mWarband)
                 {

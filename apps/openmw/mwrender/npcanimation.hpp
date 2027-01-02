@@ -17,6 +17,7 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <optional>
 #include <osg/observer_ptr>
 
@@ -499,6 +500,23 @@ namespace MWRender
         void updateBodyEyeFollow(float duration);
         std::optional<osg::Vec3f> bodyNeckLocal() const;
         osg::Vec3f liveBodyEyeOffset() const;
+
+        // Morrowind's first-person arms with a visible body (not Dark Messiah's). The view
+        // stays level, and only stance moves it. The body plays what third person would.
+        bool classicFirstPerson() const;
+        std::map<std::string, osg::Vec3f, std::less<>> mStanceNecks; // body neck per crouched or swimming cycle
+        osg::Vec3f mClassicStance; // how far the crouch has moved the view
+        osg::Vec3f mBodyShift; // body moved to keep its neck under the view
+        std::string mClassicSuffix; // weapon suffix of the latest stance or gait
+        osg::Vec3f mRestNeck;
+        osg::Vec3f mRestCamera;
+        osg::Quat mViewPitch;
+        bool mRestValid = false;
+        osg::Vec3f levelViewOffset() const;
+        void sampleStanceNecks();
+        void updateClassicBody(float duration);
+        std::string classicBodyGroup(const NpcAnimation& body, const std::string& group);
+        float classicBodyRate(const NpcAnimation& body, const std::string& group, const AnimState& source) const;
 
         bool mAccurateAiming;
         enum BrutalViewmodel

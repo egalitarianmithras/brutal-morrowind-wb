@@ -1850,6 +1850,39 @@ namespace MWRender
         return false;
     }
 
+    namespace
+    {
+        bool isFootfallKey(std::string_view key)
+        {
+            return key.starts_with("soundgen: left") || key.starts_with("soundgen: right");
+        }
+    }
+
+    bool Animation::hasFootstepKeys(std::string_view group) const
+    {
+        const auto found = mStates.find(group);
+        if (found == mStates.end() || !found->second.mSource)
+            return false;
+        const auto& keys = found->second.mSource->getTextKeys();
+        for (auto key = keys.lowerBound(found->second.mStartTime);
+             key != keys.end() && key->first <= found->second.mStopTime; ++key)
+            if (isFootfallKey(key->second))
+                return true;
+        return false;
+    }
+
+    void Animation::emitFootsteps(
+        std::string_view group, float from, float to, TextKeyListener& listener) const
+    {
+        const auto found = mStates.find(group);
+        if (found == mStates.end() || !found->second.mSource)
+            return;
+        const auto& keys = found->second.mSource->getTextKeys();
+        for (auto key = keys.lowerBound(from); key != keys.end() && key->first <= to; ++key)
+            if (key->first > from && isFootfallKey(key->second))
+                listener.handleTextKey(group, key, keys);
+    }
+
     void Animation::handleTextKey(AnimState& state, std::string_view groupname,
         SceneUtil::TextKeyMap::ConstIterator key, const SceneUtil::TextKeyMap& map)
     {
@@ -1866,7 +1899,7 @@ namespace MWRender
 
         try
         {
-            if (mTextKeyListener != nullptr)
+            if (mTextKeyListener != nullptr && !(mBodyFootsteps && isFootfallKey(evt)))
                 mTextKeyListener->handleTextKey(groupname, key, map);
         }
         catch (std::exception& e)

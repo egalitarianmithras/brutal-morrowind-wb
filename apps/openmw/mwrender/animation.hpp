@@ -495,6 +495,12 @@ namespace MWRender
         bool setVanillaRun(bool vanilla);
         bool hasVanillaGroup(std::string_view group) const;
         bool isWarbandGroup(std::string_view group) const;
+        /// Whether the clip that plays this group has footfall keys.
+        bool hasFootstepKeys(std::string_view group) const;
+        /// Hand the footfalls of a playing group, after `from` up to `to`, to another listener.
+        void emitFootsteps(std::string_view group, float from, float to, TextKeyListener& listener) const;
+        // The visible first-person body makes the footsteps, so this rig's own are dropped.
+        bool mBodyFootsteps = false;
         bool setNpcCombatWalking(bool inCombat);
         bool isBrutalWounded() const { return mBrutalWounded; }
 

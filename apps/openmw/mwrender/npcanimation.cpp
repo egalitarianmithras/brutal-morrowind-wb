@@ -1750,6 +1750,28 @@ namespace MWRender
 
         setObjectRoot(smodel, true, true, false);
 
+        // Where the camera and neck rest before anything plays: the level first-person view.
+        mRestValid = false;
+        if (mViewMode == VM_FirstPerson && mObjectRoot)
+        {
+            const osg::Node* camera = getNode("Camera");
+            const osg::Node* neck = getNode("Bip01 Neck");
+            const auto place = [this](const osg::Node* node) {
+                osg::Matrixf matrix;
+                for (; node && node != mObjectRoot.get(); node = node->getNumParents() ? node->getParent(0) : nullptr)
+                    if (const auto* transform = node->asTransform())
+                        if (const auto* own = transform->asMatrixTransform())
+                            matrix *= own->getMatrix();
+                return matrix.getTrans();
+            };
+            if (camera && neck)
+            {
+                mRestCamera = place(camera);
+                mRestNeck = place(neck);
+                mRestValid = true;
+            }
+        }
+
         mStableCrossbowEyeLocal = osg::Vec3f(0.f, 0.f, 124.37f);
         if (mViewmodelSet == BrutalViewmodel_Crossbow && mObjectRoot)
         {
@@ -1886,6 +1908,9 @@ namespace MWRender
         mSwimBodyTrailBlend = 0.f;
         mSwimBodyHasPrevOrigin = false;
         mBodyAwarenessAnimation = nullptr;
+        mBodyFootsteps = false;
+        mStanceNecks.clear();
+        mClassicStance = mBodyShift = osg::Vec3f();
         if (mBodyAwarenessRoot)
             mInsert->removeChild(mBodyAwarenessRoot);
         mBodyAwarenessRoot = nullptr;
@@ -1938,6 +1963,8 @@ namespace MWRender
                     mBodyEyeReferenceValid = true;
                 }
             body.stopAllAnimations();
+            if (mBodyEyeReferenceValid && !MWMechanics::brutalDmFirstPerson())
+                sampleStanceNecks();
         }
     }
 
@@ -2355,10 +2382,209 @@ namespace MWRender
         if (!hasBodyEyeFollow())
             return osg::Vec3f();
         const float weight = std::clamp(mBodyEyeWeight, 0.f, 1.f);
+        if (classicFirstPerson())
+            return mClassicStance * weight;
         if (mBodyEyeLive)
             if (const auto local = bodyNeckLocal())
                 return (*local - mBodyEyeReference) * weight;
         return mBodyEyeOutput * weight;
+    }
+
+    bool NpcAnimation::classicFirstPerson() const
+    {
+        return mViewMode == VM_FirstPerson && mNpcType != Type_Werewolf && !useFullBodyFirstPerson()
+            && !MWMechanics::brutalDmFirstPerson() && mPtr == MWMechanics::getPlayer();
+    }
+
+    osg::Vec3f NpcAnimation::levelViewOffset() const
+    {
+        // Morrowind's and Warband's arm cycles bob the camera with the rig. Move the whole
+        // neck so the camera stays where it rests; the arms keep their place in the view.
+        // (The camera's own head bobbing, if switched on, is added on top of this.)
+        if (!mRestValid || !classicFirstPerson())
+            return osg::Vec3f();
+        const osg::Node* camera = getNode("Camera");
+        const osg::Node* neck = getNode("Bip01 Neck");
+        if (!camera || !neck)
+            return osg::Vec3f();
+        // The neck is still in its animated pose while its controller asks for this.
+        osg::Matrixf fromNeck, neckToRoot;
+        bool belowNeck = true;
+        for (const osg::Node* node = camera; node && node != mObjectRoot.get();
+             node = node->getNumParents() ? node->getParent(0) : nullptr)
+        {
+            belowNeck = belowNeck && node != neck;
+            if (const auto* transform = node->asTransform())
+                if (const auto* own = transform->asMatrixTransform())
+                    (belowNeck ? fromNeck : neckToRoot) *= own->getMatrix();
+        }
+        if (belowNeck)
+            return osg::Vec3f();
+        const osg::Vec3f animatedNeck = neckToRoot.getTrans();
+        const osg::Vec3f animated = (fromNeck * neckToRoot).getTrans() - animatedNeck;
+        return (mRestNeck - animatedNeck) + mViewPitch * ((mRestCamera - mRestNeck) - animated);
+    }
+
+    void NpcAnimation::sampleStanceNecks()
+    {
+        auto& body = *mBodyAwarenessAnimation;
+        osgUtil::UpdateVisitor update;
+        update.setFrameStamp(new osg::FrameStamp);
+        update.setNodeMaskOverride(~0u);
+        for (const char* group : { "idlesneak", "sneakforward", "sneakforward1h", "idleswim", "swimwalkforward",
+                 "swimrunforward" })
+        {
+            if (!body.hasAnimation(group))
+                continue;
+            osg::Vec3f sum;
+            int count = 0;
+            for (int i = 0; i < 6; ++i)
+            {
+                body.play(group, Animation::AnimPriority(0), BlendMask_All, false, 0.f, "start", "stop", i / 6.f, 0);
+                body.runAnimation(0.f);
+                mBodyAwarenessRoot->accept(update);
+                if (const auto neck = bodyNeckLocal())
+                {
+                    sum += *neck;
+                    ++count;
+                }
+                body.stopAllAnimations();
+            }
+            if (count > 0)
+                mStanceNecks[group] = sum / static_cast<float>(count);
+        }
+    }
+
+    void NpcAnimation::updateClassicBody(float duration)
+    {
+        mBodyFootsteps = false;
+        if (!mBodyEyeReferenceValid)
+            return;
+        const auto& stats = mPtr.getClass().getCreatureStats(mPtr);
+        const MWBase::World* world = MWBase::Environment::get().getWorld();
+        const bool swimming = world->isSwimming(mPtr) && !world->isFlying(mPtr);
+        const bool sneaking = !swimming && stats.getStance(MWMechanics::CreatureStats::Stance_Sneak)
+            && world->isOnGround(mPtr);
+        const bool moving = std::any_of(mStates.begin(), mStates.end(),
+            [](const auto& state) { return state.first.starts_with("sneak"); });
+
+        const auto sampled = [this](std::string_view group) -> std::optional<osg::Vec3f> {
+            const auto found = mStanceNecks.find(group);
+            if (found == mStanceNecks.end())
+                return std::nullopt;
+            return found->second;
+        };
+        osg::Vec3f crouch;
+        if (sneaking)
+        {
+            auto neck = sampled(moving ? "sneakforward1h" : "idlesneak");
+            if (!neck)
+                neck = sampled(moving ? "sneakforward" : "idlesneak");
+            crouch = neck ? *neck - mBodyEyeReference : osg::Vec3f(0.f, 0.f, -15.f);
+        }
+        const float blend = 1.f - std::exp(-std::max(duration, 0.f) * 12.f);
+        mClassicStance += (crouch - mClassicStance) * blend;
+        mBodyEyeOutput = mClassicStance;
+
+        // Keep the visible chest level under the view: undo the neck's own rise and fall.
+        // A swimmer lies flat, so there the whole body is brought under the view.
+        osg::Vec3f shift;
+        const auto neck = bodyNeckLocal();
+        if (neck && !stats.isDead() && !stats.getKnockedDown())
+        {
+            shift = mBodyEyeReference + mClassicStance - (*neck - mBodyShift);
+            if (!swimming)
+                shift.x() = shift.y() = 0.f;
+            const float length = shift.length();
+            if (length > 110.f)
+                shift *= 110.f / length;
+        }
+        mBodyShift = shift;
+        auto mount = mBodyAwarenessRoot->getMatrix();
+        mount.postMultTranslate(mBodyShift);
+        mBodyAwarenessRoot->setMatrix(mount);
+    }
+
+    std::string NpcAnimation::classicBodyGroup(const NpcAnimation& body, const std::string& group)
+    {
+        // The first-person rig has no crouched or swimming stance, and a beast's body lacks
+        // some of its weapon sets. Pick the clip third person would play.
+        std::string base;
+        for (std::string_view name : { "idlesneak", "idleswim", "idle", "jump", "turnleft", "turnright",
+                 "walkforward", "walkback", "walkleft", "walkright", "runforward", "runback", "runleft",
+                 "runright", "sneakforward", "sneakback", "sneakleft", "sneakright", "swimwalkforward",
+                 "swimwalkback", "swimwalkleft", "swimwalkright", "swimrunforward", "swimrunback",
+                 "swimrunleft", "swimrunright", "swimturnleft", "swimturnright" })
+            if (group.starts_with(name))
+            {
+                base = name;
+                break;
+            }
+        if (base.empty())
+            return group;
+        std::string suffix = group.substr(base.size());
+        if (base != "jump")
+            mClassicSuffix = suffix;
+        else if (mClassicSuffix == "ps" && !suffix.empty() && body.hasAnimation("jumpps"))
+            suffix = "ps";
+
+        const auto& stats = mPtr.getClass().getCreatureStats(mPtr);
+        const MWBase::World* world = MWBase::Environment::get().getWorld();
+        if (world->isSwimming(mPtr) && !world->isFlying(mPtr))
+        {
+            std::string swim;
+            if (base == "idle" || base == "idlesneak")
+                swim = "idleswim";
+            else if (base.starts_with("walk") || base.starts_with("sneak"))
+                swim = "swimwalk" + base.substr(base.starts_with("walk") ? 4 : 5);
+            else if (base.starts_with("run"))
+                swim = "swimrun" + base.substr(3);
+            else if (base.starts_with("turn"))
+                swim = "swim" + base;
+            if (!swim.empty() && body.hasAnimation(swim))
+                return swim;
+        }
+        else if (base == "idle" && stats.getStance(MWMechanics::CreatureStats::Stance_Sneak)
+            && world->isOnGround(mPtr) && body.hasAnimation("idlesneak"))
+            return "idlesneak";
+
+        if (body.hasAnimation(base + suffix))
+            return base + suffix;
+        std::string other;
+        if (suffix == "2c" || suffix == "dk" || suffix == "2b")
+            other = "2c";
+        else if (!suffix.empty() && suffix != "hh" && suffix != "spell")
+            other = "1h";
+        if (!other.empty() && body.hasAnimation(base + other))
+            return base + other;
+        return body.hasAnimation(base) ? base : group;
+    }
+
+    float NpcAnimation::classicBodyRate(
+        const NpcAnimation& body, const std::string& group, const AnimState& source) const
+    {
+        if (group.starts_with("turn") || group.starts_with("swimturn"))
+            return source.mSpeedMult;
+        const float cycle = body.getVelocity(group);
+        if (cycle <= 1.f)
+            return 1.f;
+        float rate = 1.f;
+        const bool warband = MWMechanics::Warband::enabled() && body.isWarbandGroup(group);
+        if (warband && group.starts_with("walk"))
+        {
+            const float share = Settings::game().mWarbandWalkRate / 100.f;
+            const bool stretched = group.starts_with("walkforward") || group.starts_with("walkback");
+            rate = stretched ? std::min(1.f, share * MWMechanics::Warband::walkStrideStretch) : share;
+        }
+        else if (group.starts_with("run")
+            && (warband
+                || (MWMechanics::Warband::movement()
+                    && mPtr.getClass().getCreatureStats(mPtr).mBrutalGait == MWPhysics::PlayerKinetics::Gait_Sprint)))
+            rate = Settings::game().mWarbandRunRate / 100.f;
+        float played = std::min(10.f, mPtr.getClass().getCurrentSpeed(mPtr) / cycle * rate);
+        if (MWMechanics::Warband::movement() && group.starts_with("sneak"))
+            played = std::min(played, MWMechanics::Warband::sneakRunStepCap);
+        return played;
     }
 
     bool NpcAnimation::hasBodyEyeFollow() const
@@ -2562,8 +2788,11 @@ namespace MWRender
             alignBodyAwareness(duration);
             if (mSwimBodyLegsActive)
                 mSwimBodyLegTime += std::max(0.f, duration) * (1.f + 0.35f * mSwimBodyTrailBlend);
+            if (classicFirstPerson())
+                updateClassicBody(duration);
             syncFirstPersonBodyPose(*mBodyAwarenessAnimation, duration);
-            updateBodyEyeFollow(duration);
+            if (!classicFirstPerson())
+                updateBodyEyeFollow(duration);
         }
         if (mPlayerShadowAnimation)
         {
@@ -2769,7 +2998,9 @@ namespace MWRender
             const bool spearStep = mViewmodelSet == BrutalViewmodel_Spear && group == "weapononehand"
                 && (source.mStartKey.starts_with("fast") || source.mStartKey.starts_with("thrust "))
                 && body.hasAnimation("brutal_spear_step");
-            std::string target = spearStep ? "brutal_spear_step" : bodyAwarenessGroup(body, group, sneaking, sprinting);
+            std::string target = classicFirstPerson() && !body.mShadowOnly ? classicBodyGroup(body, group)
+                : spearStep                                                ? "brutal_spear_step"
+                                            : bodyAwarenessGroup(body, group, sneaking, sprinting);
             if (wanted.insert(target).second)
                 sources.emplace_back(std::move(target), &source);
         }
@@ -2829,7 +3060,34 @@ namespace MWRender
                                          : to1;
                 };
                 const float time = source.getTime();
-                if (time < sourceLoopStart)
+                const bool gait = classicFirstPerson() && !body.mShadowOnly
+                    && std::ranges::any_of(std::array{ "walk", "run", "sneak", "swim", "turn" },
+                        [&](const char* prefix) { return group.starts_with(prefix); });
+                if (gait && time >= sourceLoopStart && time <= sourceLoopStop && targetLoopStop > targetLoopStart)
+                {
+                    // The body keeps its own step, at the pace third person would play it, and
+                    // its footfalls are the ones heard.
+                    float from = target.getTime();
+                    if (from < targetLoopStart || from > targetLoopStop)
+                        from = targetLoopStart;
+                    const float length = targetLoopStop - targetLoopStart;
+                    float to = from + std::clamp(duration * classicBodyRate(body, group, source), 0.f, length * .9f);
+                    const bool steps = mTextKeyListener && body.hasFootstepKeys(group);
+                    if (to > targetLoopStop)
+                    {
+                        if (steps)
+                            body.emitFootsteps(group, from, targetLoopStop, *mTextKeyListener);
+                        from = targetLoopStart - .001f;
+                        to -= length;
+                    }
+                    if (steps)
+                    {
+                        body.emitFootsteps(group, from, to, *mTextKeyListener);
+                        mBodyFootsteps = true;
+                    }
+                    target.setTime(to);
+                }
+                else if (time < sourceLoopStart)
                     target.setTime(mapSegment(time, source.mStartTime, sourceLoopStart, target.mStartTime, targetLoopStart));
                 else if (time <= sourceLoopStop)
                 {
@@ -5207,9 +5465,10 @@ namespace MWRender
                 ? 1.f
                 : 0.75f + 0.25f * mAimingFactor;
 
-            mFirstPersonNeckController->setRotate(
-                osg::Quat(mGroundFinisherPitch.value_or(mPtr.getRefData().getPosition().rot[0] * rotateFactor),
-                    osg::Vec3f(-1, 0, 0)));
+            mViewPitch = osg::Quat(
+                mGroundFinisherPitch.value_or(mPtr.getRefData().getPosition().rot[0] * rotateFactor),
+                osg::Vec3f(-1, 0, 0));
+            mFirstPersonNeckController->setRotate(mViewPitch);
             if (useFullBodyFirstPerson())
             {
                 resetDmBodyState();
@@ -7008,6 +7267,7 @@ namespace MWRender
                     break;
                 case ESM::PRT_RHand: case ESM::PRT_LHand: case ESM::PRT_RWrist: case ESM::PRT_LWrist:
                 case ESM::PRT_RForearm: case ESM::PRT_LForearm: case ESM::PRT_RUpperarm: case ESM::PRT_LUpperarm:
+                case ESM::PRT_RPauldron: case ESM::PRT_LPauldron:
                     if (mBodyArms)
                         break;
                     return false;
@@ -7022,7 +7282,7 @@ namespace MWRender
                 return false;
         }
         if (mViewMode == VM_FirstPerson && mNpcType != Type_Werewolf && !mShadowOnly && !mPlayerDeathView
-            && (Settings::game().mFirstPersonFullBody || MWMechanics::brutalDmFirstPerson())
+            && MWMechanics::brutalDmFirstPerson()
             && mPtr == MWMechanics::getPlayer() && (type == ESM::PRT_LPauldron || type == ESM::PRT_RPauldron))
             return false;
         if (priority <= mPartPriorities[type])
@@ -7261,7 +7521,8 @@ namespace MWRender
                 {
                     osg::MatrixTransform* node = found->second.get();
                     mFirstPersonNeckController = new RotateController(mObjectRoot.get());
-                    mFirstPersonNeckController->setOffsetProvider([this] { return liveBodyEyeOffset(); });
+                    mFirstPersonNeckController->setOffsetProvider(
+                        [this] { return liveBodyEyeOffset() + levelViewOffset(); });
                     const bool dmFirstPerson = mNpcType != Type_Werewolf && MWMechanics::brutalDmFirstPerson();
                     if (dmFirstPerson)
                         mFirstPersonNeckController->setRotationCarrier(

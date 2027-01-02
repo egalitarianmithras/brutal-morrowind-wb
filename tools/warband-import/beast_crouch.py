@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Lowers the beast races' sneaking to the height of Warband's crouch.
 
-usage: beast_crouch.py base_animkna.nif xbase_animkna.kf out.kf
+usage: beast_crouch.py base_animkna.nif xbase_animkna.kf out.kf [--kick xbase_anim.nif warband.kf]
+
+--kick also writes warband.kf next to out.kf: Warband's kick for a beast, with the standing leg,
+hips and back as the beast's own and only the kicking leg following Warband's.
 
 Reads the player's own beast skeleton and animations and writes their sneak groups with the
 hips lowered and the digitigrade legs refolded. Text keys and root travel stay as they were.
@@ -193,6 +196,70 @@ def sneak_groups(beast):
     return sorted(g for g in groups if g.startswith(('sneak', 'idlesneak')) and f'{g}: start' in beast.cycles.keys)
 
 
+def write(nif, out, keys, names, frames):
+    """Save a kf from {time: {bone: (rotation, translation)}} and [(time, text key)]."""
+    times = np.array(sorted(frames), np.float32)[:, None]
+    stream = nif.NiStream()
+    extra = nif.NiTextKeyExtraData(keys=np.array(sorted(keys, key=lambda k: k[0]), dtype='<f,O'))
+    stream.root = nif.NiSequenceStreamHelper(extra_data=extra)
+    for name in names:
+        rotations, positions, previous = [], [], None
+        for time in sorted(frames):
+            rotation, translation = frames[time][name]
+            q = c.matrix_quat(rotation)
+            if previous is not None and previous @ q < 0:
+                q = -q
+            previous = q
+            rotations.append(q)
+            positions.append(translation)
+        data = nif.NiKeyframeData(
+            rotations=nif.NiRotData(keys=np.hstack([times, np.array(rotations, np.float32)])),
+            translations=nif.NiPosData(keys=np.hstack([times, np.array(positions, np.float32)])))
+        stream.root.extra_datas.append(nif.NiStringExtraData(string_data=name))
+        stream.root.controllers.append(nif.NiKeyframeController(
+            data=data, start_time=0.0, stop_time=float(times[-1, 0]), flags=12))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    stream.save(out)
+
+
+def kick(nif, beast, human_skeleton, warband_kf, out):
+    """Warband's kick for a beast: only the kicking leg moves from how the beast stands."""
+    human = Beast(nif, human_skeleton, warband_kf)
+    keys = [(time, text) for text, time in human.cycles.keys.items() if text.startswith('brutal_kick:')]
+    first, last = human.cycles.keys['brutal_kick: start'], human.cycles.keys['brutal_kick: stop']
+    times = np.linspace(first, last, int(np.ceil((last - first) * 30)) + 1)
+    standing = beast.pose(beast.span('idle')[0])
+    own = beast.world(standing)
+    thigh, calf, foot = 'Bip01 R Thigh', 'Bip01 R Calf', 'Bip01 R Foot'
+    begin = human.world(human.pose(first))
+    upper = []
+    for name in human.names:
+        node = name
+        while node and node not in ('Bip01 Spine1', 'Bip01 L Clavicle', 'Bip01 R Clavicle'):
+            node = human.skeleton.parent.get(node)
+        if node and name in beast.skeleton.node:
+            upper.append(name)
+    names = sorted(set(beast.names) | set(upper))
+    frames = {}
+    for time in times:
+        theirs = human.pose(float(time))
+        them = human.world(theirs)
+        local = {n: standing.get(n) or beast.local(n, 0.0) for n in set(names) | set(standing)}
+        for name in upper:
+            local[name] = theirs[name]
+        hip = own[thigh][0]
+        # The ankle's path away from where it started, added to where the beast's hock rests.
+        moved = (them[foot][0] - them[thigh][0]) - (begin[foot][0] - begin[thigh][0])
+        hock = own[foot][0] + moved
+        knee = hip + (them[calf][0] - them[thigh][0])
+        bent = beast.world(local)
+        # The foot keeps its angle to the shin.
+        beast.solve_leg(local, 'R', hip, hock, bent[foot][1], knee)
+        local[foot] = (standing[foot][0], local[foot][1])
+        frames[float(time)] = local
+    write(nif, out, keys, names, frames)
+
+
 def build(nif, skeleton, cycles, out):
     beast = Beast(nif, skeleton, cycles)
     groups = sneak_groups(beast)
@@ -211,32 +278,12 @@ def build(nif, skeleton, cycles, out):
                      and (line.split(':')[0].lower() in groups or line.lower().startswith('sound'))]
             if lines:
                 keys.append((float(time), '\r\n'.join(lines)))
-    times = np.array(sorted(frames), np.float32)[:, None]
-    stream = nif.NiStream()
-    extra = nif.NiTextKeyExtraData(keys=np.array(sorted(keys, key=lambda k: k[0]), dtype='<f,O'))
-    stream.root = nif.NiSequenceStreamHelper(extra_data=extra)
-    for name in beast.names:
-        rotations, positions, previous = [], [], None
-        for time in sorted(frames):
-            rotation, translation = frames[time][name]
-            if name == 'Bip01':
-                # Keep the root's travel, which sets the walking speed.
-                original = beast.cycles.translation(name, time)
-                translation = np.array([original[0], original[1], translation[2]])
-            q = c.matrix_quat(rotation)
-            if previous is not None and previous @ q < 0:
-                q = -q
-            previous = q
-            rotations.append(q)
-            positions.append(translation)
-        data = nif.NiKeyframeData(
-            rotations=nif.NiRotData(keys=np.hstack([times, np.array(rotations, np.float32)])),
-            translations=nif.NiPosData(keys=np.hstack([times, np.array(positions, np.float32)])))
-        stream.root.extra_datas.append(nif.NiStringExtraData(string_data=name))
-        stream.root.controllers.append(nif.NiKeyframeController(
-            data=data, start_time=0.0, stop_time=float(times[-1, 0]), flags=12))
-    out.parent.mkdir(parents=True, exist_ok=True)
-    stream.save(out)
+    # Keep the root's travel, which sets the walking speed.
+    for time, pose in frames.items():
+        original = beast.cycles.translation('Bip01', time)
+        rotation, translation = pose['Bip01']
+        pose['Bip01'] = (rotation, np.array([original[0], original[1], translation[2]]))
+    write(nif, out, keys, beast.names, frames)
     return beast
 
 
@@ -246,5 +293,8 @@ if __name__ == '__main__':
     parser.add_argument('skeleton')
     parser.add_argument('cycles')
     parser.add_argument('out', type=Path)
+    parser.add_argument('--kick', nargs=2, metavar=('HUMAN_NIF', 'WARBAND_KF'))
     args = parser.parse_args()
-    build(nif, args.skeleton, args.cycles, args.out)
+    built = build(nif, args.skeleton, args.cycles, args.out)
+    if args.kick:
+        kick(nif, built, args.kick[0], args.kick[1], args.out.with_name('warband.kf'))

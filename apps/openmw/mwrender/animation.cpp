@@ -1703,6 +1703,10 @@ namespace MWRender
 
     bool Animation::hasAnimation(std::string_view anim) const
     {
+        // A beast cannot step or stand in a clip made only for human legs (Warband's spear and
+        // shield or katana stances). Saying it has none sends it to its own ordinary stance.
+        if (mBeastLegs && isMovementGroup(anim) && !hasVanillaGroup(anim))
+            return false;
         return mSupportedAnimations.find(anim) != mSupportedAnimations.end();
     }
 
@@ -1961,10 +1965,11 @@ namespace MWRender
                 state.mGroupname = groupname;
                 state.mStartKey = start;
                 state.mStopKey = stop;
-                // Jumping, falling, sneaking with a one-handed weapon and standing with it ready
-                // keep the beast's whole clip: Warband's upper body looks stiff or clips on them.
+                // Jumping, falling, and sneaking, standing or turning with a one-handed weapon keep
+                // the beast's whole clip: Warband's upper body looks stiff or clips on them.
                 const bool wholeOwn = groupname.starts_with("jump") || groupname == "idle1h" || groupname == "idle1s"
-                    || (groupname.starts_with("sneak") && groupname.ends_with("1h"));
+                    || ((groupname.starts_with("sneak") || groupname.starts_with("turn"))
+                        && (groupname.ends_with("1h") || groupname.ends_with("1s")));
                 if (mBeastRig && !wholeOwn && isMovementGroup(groupname) && !state.mSource->mWarband)
                 {
                     for (const auto& upper : sources)

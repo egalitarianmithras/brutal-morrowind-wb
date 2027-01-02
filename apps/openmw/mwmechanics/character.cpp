@@ -1044,6 +1044,9 @@ namespace MWMechanics
         const std::string_view set = warbandAnimationSet(weaponType);
         if (!set.empty() && mAnimation->hasAnimation("idle" + std::string(set)))
             return set;
+        // A beast has no spear-and-shield stance of its own: it carries the pair as one-handed.
+        if (set == "ps" && mAnimation->hasAnimation("weaponpolearmshield"))
+            return "1h";
         return getWeaponType(brutalAnimationWeaponType(weaponType))->mShortGroup;
     }
 

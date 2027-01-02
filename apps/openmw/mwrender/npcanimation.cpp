@@ -1918,7 +1918,7 @@ namespace MWRender
             true, VM_Normal, mFirstPersonFieldOfView, FirstPersonBody::Visible);
         mBodyAwarenessAnimation->enableHeadAnimation(false);
         mBodyAwarenessAnimation->setActive(2);
-        if (MWMechanics::brutalDmFirstPerson() && mBodyAwarenessAnimation->hasAnimation("idle"))
+        if (mBodyAwarenessAnimation->hasAnimation("idle"))
         {
             // Sample a standing pose before mirroring the player's state. A body
             // created while already crouching cannot wait for a standing idle
@@ -2364,7 +2364,7 @@ namespace MWRender
     bool NpcAnimation::hasBodyEyeFollow() const
     {
         return mBodyAwarenessAnimation && mBodyEyeReferenceValid && mViewMode == VM_FirstPerson
-            && !useFullBodyFirstPerson() && MWMechanics::brutalDmFirstPerson();
+            && !useFullBodyFirstPerson();
     }
 
     std::optional<osg::Vec3f> NpcAnimation::getBodyNeckPositionForAudit() const
@@ -2379,8 +2379,8 @@ namespace MWRender
 
     void NpcAnimation::updateBodyEyeFollow(float duration)
     {
-        // Dark Messiah's eye is its body's eye attachment. The imported arm rig keeps a
-        // fixed eye, so without this the view stays standing over a crouched torso and
+        // The first-person arm rig (Dark Messiah's or Morrowind's) keeps a fixed eye, so
+        // without this the view stays standing over a crouched torso and
         // floats over the visible body while it walks, runs or sprints.
         const auto neckLocal = bodyNeckLocal();
         if (!neckLocal)

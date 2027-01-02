@@ -271,6 +271,8 @@ class Timeline:
         self.animated = skeleton.bip + ['Weapon Bone']
         self.times, self.rotations, self.root, self.keys = [], {n: [] for n in self.animated}, [], []
         self.held = []  # the Weapon Bone's place in the right hand, per pose
+        # First person: the hands stay where arm_offset puts them, but the shoulders stay here.
+        self.shoulders_at = None
         self.clock = 0.0
         hip = skeleton.position['Bip01'][2]
         self.scale = hip / warband.offsets[0][1]
@@ -446,14 +448,15 @@ class Timeline:
         """Bend an arm until its wrist is at `target`; the hand keeps its own facing."""
         self.reach_limb(world, place, *(f'Bip01 {side} {part}' for part in ('UpperArm', 'Forearm', 'Hand')), target)
 
-    def reach_limb(self, world, place, upper, fore, hand, target):
-        """Two-bone reach, keeping the middle joint bent the way it was."""
+    def reach_limb(self, world, place, upper, fore, hand, target, toward=None):
+        """Two-bone reach, keeping the middle joint bent the way it was, or `toward` a direction."""
         shoulder, elbow, wrist = place(upper), place(fore), place(hand)
         first, second = np.linalg.norm(elbow - shoulder), np.linalg.norm(wrist - elbow)
         line = target - shoulder
         distance = np.clip(np.linalg.norm(line), abs(first - second) + 0.1, first + second - 0.1)
         line = line / np.linalg.norm(line)
-        bend = (elbow - shoulder) - ((elbow - shoulder) @ line) * line
+        bend = elbow - shoulder if toward is None else np.array(toward, float)
+        bend = bend - (bend @ line) * line
         if np.linalg.norm(bend) < 1e-3:
             bend = np.cross(line, [1.0, 0.0, 0.0])
         bend = bend / np.linalg.norm(bend)
@@ -463,6 +466,25 @@ class Timeline:
         world[upper] = swing @ world[upper]
         flex = between(swing @ (wrist - elbow), shoulder + distance * line - new_elbow)
         world[fore] = flex @ swing @ world[fore]
+
+    def shoulders_back(self, world):
+        """Move the shoulders back to the sides of the chest, the arms reaching as far as before.
+
+        The camera then sees hands, forearms and weapon, not the upper arms. Returns the
+        shoulders' new offset.
+        """
+        place = self.placer(world)
+        targets = {side: place(f'Bip01 {side} Hand') for side in ('L', 'R')}
+        forward, self.arm_offset = self.arm_offset, self.shoulders_at
+        try:
+            place = self.placer(world)
+            for side, target in targets.items():
+                # Elbows out and down, so that a raised arm passes beside the view.
+                self.reach_limb(world, place, *(f'Bip01 {side} {part}' for part in ('UpperArm', 'Forearm', 'Hand')),
+                                target, toward=(1.0 if side == 'R' else -1.0, -0.2, -0.7))
+        finally:
+            self.arm_offset = forward
+        return self.shoulders_at
 
     def posed(self, group):
         """World rotations of every bone in the first pose of a Morrowind cycle."""
@@ -548,6 +570,9 @@ class Timeline:
                 own = self.vanilla.rotation('Bip01 R Hand', self.vanilla.span('idle')[0])
                 if own is not None:
                     world['Bip01 R Hand'] = world['Bip01 R Forearm'] @ quat_matrix(own / np.linalg.norm(own))
+            reached = self.arm_offset
+            if self.shoulders_at is not None:
+                reached = self.shoulders_back(world)
             self.held.append(self.skeleton.node['Weapon Bone'].translation)
             for name in self.animated:
                 parent = self.skeleton.parent.get(name)
@@ -566,7 +591,7 @@ class Timeline:
                     q = -q
                 track.append(q)
                 if name in self.shoulders:
-                    self.shoulders[name].append(self.skeleton.node[name].translation + base.T @ self.arm_offset)
+                    self.shoulders[name].append(self.skeleton.node[name].translation + base.T @ reached)
             self.times.append(start + t)
             self.root.append(rest + self.scale * (root - centre))
         if stride != 1.0:
@@ -623,6 +648,53 @@ class Timeline:
                 elif key in reverse:
                     self.key(start + end - at, f'{group}: {reverse[key]}')
         self.clock = start + (end - begin) + 0.2
+
+    def morrowind_ready(self, paces):
+        """Give every drawn-weapon stance and gait already recorded Morrowind's own arms.
+
+        Warband's ready poses carry the hands at the hips, which a first-person camera only
+        shows as upper arms and elbows. Each cycle keeps its length, speed and footfalls, so
+        the visible body stays in step.
+        """
+        begins = {text.split(': ')[0]: time for time, text in self.keys if text.endswith(': loop start')}
+        ends = {text.split(': ')[0]: time for time, text in self.keys if text.endswith(': loop stop')}
+        ways = {'forward': (0, 1, 0), 'back': (0, -1, 0), 'left': (-1, 0, 0), 'right': (1, 0, 0)}
+        for group, start in begins.items():
+            match = re.fullmatch(r'(idle|(?:walk|run|sneak)(forward|back|left|right))(1h|2c|2w|hh|ps|kt|dk)', group)
+            if not match:
+                continue
+            kind, way, suffix = match.groups()
+            # Morrowind has no stance for a shield with a spear, or for katanas.
+            like = kind + {'ps': '1h', 'kt': '1h', 'dk': '2c'}.get(suffix, suffix)
+            length = ends[group] - start
+            loop_of = self.vanilla.span(like, 'loop start' if f'{like}: loop start' in self.vanilla.keys
+                                        else 'start', 'loop stop' if f'{like}: loop stop' in self.vanilla.keys
+                                        else 'stop')
+            stand = self.vanilla.translation('Bip01', self.vanilla.span(f'idle{suffix}' if suffix in ('1h', '2c', '2w')
+                                                                        else 'idle1h')[0])
+            speed = paces[group][1] if way else 0.0
+            direction = np.array(ways.get(way, (0, 0, 0)), float)
+            for i, time in enumerate(self.times):
+                if not start - 1e-4 <= time <= start + length + 1e-4:
+                    continue
+                at = loop_of[0] + (loop_of[1] - loop_of[0]) * min(max((time - start) / length, 0.0), 1.0)
+                for name in self.animated:
+                    node = self.skeleton.node[name]
+                    q = self.vanilla.rotation(name, at)
+                    q = matrix_quat(node.rotation) if q is None else q / np.linalg.norm(q)
+                    track = self.rotations[name]
+                    if i and track[i - 1] @ q < 0:
+                        q = -q
+                    track[i] = q
+                    data = self.vanilla.tracks.get(name)
+                    moved = data is not None and data.translations.keys is not None and len(data.translations.keys)
+                    place = self.vanilla.translation(name, at) if moved else node.translation
+                    if name in self.shoulders:
+                        self.shoulders[name][i] = place
+                    elif name == 'Weapon Bone':
+                        self.held[i] = place
+                height = self.vanilla.translation('Bip01', at)[2]
+                self.root[i] = np.array([stand[0], stand[1], height]) + direction * speed * (time - start)
 
     def key(self, time, text):
         self.keys.append((time, text))
@@ -1110,13 +1182,15 @@ def main():
             first_person = folder.endswith('.1st')
             vanilla = Vanilla(nif, args.morrowind / skeleton.replace('.nif', '.kf'))
             timeline = Timeline(warband, Skeleton(nif, args.morrowind / skeleton), vanilla, arm_offset)
+            if first_person:
+                timeline.shoulders_at = np.zeros(3)
             timeline.back = args.back_draws and Vanilla(nif, args.back_draws / skeleton.replace('.nif', '.kf'))
             if filename != 'warband.kf':
                 katana(timeline, first_person, paces)
             else:
                 if first_person:
-                    # Arms carry a drawn weapon the Warband way on the move too. With nothing
-                    # drawn (and for torches and picks) they stay as Morrowind has them.
+                    # The gaits are recorded for their timing and footfalls; the arms of every
+                    # drawn-weapon cycle are then Morrowind's (morrowind_ready).
                     movement(timeline, paces, [suffix for suffix in CLASSES if suffix], follow=True)
                     stances(timeline, first_person=True)
                     grab(timeline)
@@ -1125,6 +1199,8 @@ def main():
                     stances(timeline)
                 for step in (attacks, back_draws, blocks, recoils, kick, javelin):
                     step(timeline)
+            if first_person:
+                timeline.morrowind_ready(paces)
             for actor in (folder, folder.replace('xbase_anim', 'xbase_anim_female')):
                 target = args.output / 'Animations' / actor / filename
                 timeline.save(nif, target)

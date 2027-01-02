@@ -16,6 +16,8 @@
 #include <osg/BlendFunc>
 #include <osg/ColorMaski>
 #include <osg/Texture2D>
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <chrono>
@@ -103,9 +105,13 @@ namespace
     // viewmodel's standing eye. Leave room for the chest and its armor.
     constexpr double sBeastBodyRetreat = 14.;
 
+    constexpr double sClassicBodyRetreat = 10.;
+
     osg::Matrixd bodyAwarenessMount(bool beast)
     {
-        const double forward = Settings::game().mFirstPersonBodyForward.get() + (beast ? sBeastBodyRetreat : 0.);
+        // Under Morrowind's own first-person camera the chest would sit right below the eye.
+        const double forward = Settings::game().mFirstPersonBodyForward.get() + (beast ? sBeastBodyRetreat : 0.)
+            + (MWMechanics::brutalDmFirstPerson() ? 0. : sClassicBodyRetreat);
         return osg::Matrixd::translate(0., -forward, 0.);
     }
 
@@ -1512,8 +1518,42 @@ namespace MWRender
         return lower == "idleswim" || lower.starts_with("swimwalk") || lower.starts_with("swimrun");
     }
 
+    bool NpcAnimation::wantsBodyArms() const
+    {
+        // Morrowind's first-person arms never rest in view, so with nothing in hand the visible
+        // body wears its own arms instead. (Dark Messiah's arm rig draws its own.)
+        const auto& game = Settings::game();
+        if (!game.mBrutalFirstPersonBody || !game.mBrutalFirstPersonIdleHands || MWMechanics::brutalDmFirstPerson()
+            || mShowWeapons)
+            return false;
+        const auto& stats = mPtr.getClass().getCreatureStats(mPtr);
+        const MWBase::World* world = MWBase::Environment::get().getWorld();
+        if (stats.getDrawState() != MWMechanics::DrawState::Nothing || stats.isDead() || stats.getKnockedDown()
+            || stats.mBrutalCarryingObject || (world->isSwimming(mPtr) && !world->isFlying(mPtr)))
+            return false;
+        if (mShowCarriedLeft && mPtr.getClass().hasInventoryStore(mPtr))
+        {
+            const auto& inventory = mPtr.getClass().getInventoryStore(mPtr);
+            const auto left = inventory.getSlot(MWWorld::InventoryStore::Slot_CarriedLeft);
+            if (left != inventory.end() && left->getType() == ESM::Light::sRecordId)
+                return false;
+        }
+        // A throw or a grab in progress still belongs to the first-person arms.
+        for (const auto group : { BoneGroup_LeftArm, BoneGroup_RightArm })
+        {
+            const std::string_view name = getActiveGroup(group);
+            if (!name.empty()
+                && std::ranges::none_of(std::array{ "idle", "walk", "run", "sneak", "jump", "turn" },
+                    [&](const char* prefix) { return name.starts_with(prefix); }))
+                return false;
+        }
+        return true;
+    }
+
     bool NpcAnimation::isFirstPersonIdleHandsHidden() const
     {
+        if (mBodyAwarenessAnimation && mBodyAwarenessAnimation->mBodyArms)
+            return true;
         if (mBodyAwareness || mShadowOnly || mViewMode != VM_FirstPerson || useFullBodyFirstPerson()
             || mNpcType == Type_Werewolf || mPtr != MWMechanics::getPlayer() || !MWMechanics::brutalDmFirstPerson())
             return false;
@@ -1937,7 +1977,7 @@ namespace MWRender
 
     void NpcAnimation::alignBodyAwareness(float duration)
     {
-        const osg::Matrixd mount = bodyAwarenessMount(mBeastRace && MWMechanics::brutalDmFirstPerson());
+        const osg::Matrixd mount = bodyAwarenessMount(mBeastRace);
         mBodyAwarenessRoot->setMatrix(mount);
         const auto paths = mInsert->getParentalNodePaths();
         if (paths.empty())
@@ -2484,6 +2524,15 @@ namespace MWRender
 
     void NpcAnimation::syncBodyAwareness(float duration)
     {
+        if (const bool arms = mBodyAwarenessAnimation && wantsBodyArms();
+            mBodyAwarenessAnimation && arms != mBodyAwarenessAnimation->mBodyArms)
+        {
+            // Dress the body again, with or without its arms.
+            mBodyAwarenessAnimation->mBodyArms = arms;
+            for (int part = 0; part < ESM::PRT_Count; ++part)
+                mBodyAwarenessAnimation->removeIndividualPart(static_cast<ESM::PartReferenceType>(part));
+            mBodyAwarenessAnimation->updateParts();
+        }
         updateBodyAwarenessClinchVisibility();
         const auto& stats = mPtr.getClass().getCreatureStats(mPtr);
         const MWBase::World* world = MWBase::Environment::get().getWorld();
@@ -6922,14 +6971,14 @@ namespace MWRender
         node.accept(visitor);
         for (auto* rig : visitor.mRigs)
         {
-            if (mBodyAwareness)
+            if (mBodyAwareness && !mBodyArms)
             {
                 // This body has no arms of its own: the viewmodel draws them, and left here the
                 // sleeves would hang from unseen arm bones in front of the camera.
                 rig->removeTrianglesOfBones({ "Bip01 L UpperArm", "Bip01 R UpperArm", "Bip01 L Forearm",
                     "Bip01 R Forearm", "Bip01 L Hand", "Bip01 R Hand" });
             }
-            else
+            else if (!mBodyAwareness)
             {
                 // Wide hanging sleeves fill the view when the arms come up near the camera, as they do with
                 // daggers. Fit them to the arm, tighter toward the hand, which stays closest to the eye.
@@ -6957,6 +7006,11 @@ namespace MWRender
                 case ESM::PRT_RAnkle: case ESM::PRT_LAnkle: case ESM::PRT_RFoot: case ESM::PRT_LFoot:
                 case ESM::PRT_Tail:
                     break;
+                case ESM::PRT_RHand: case ESM::PRT_LHand: case ESM::PRT_RWrist: case ESM::PRT_LWrist:
+                case ESM::PRT_RForearm: case ESM::PRT_LForearm: case ESM::PRT_RUpperarm: case ESM::PRT_LUpperarm:
+                    if (mBodyArms)
+                        break;
+                    return false;
                 default:
                     return false;
             }

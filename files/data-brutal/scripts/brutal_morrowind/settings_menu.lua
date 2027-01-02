@@ -80,6 +80,8 @@ local options={setting('enabled','checkbox'),setting('allowThirdPerson','checkbo
     {key='grabBinding',renderer='inputBinding',argument={key=bindings.GRAB,type='trigger'},name='Blank',default=D.grabBinding},
     {key='sprintBinding',renderer='inputBinding',argument={key=bindings.SPRINT,type='action'},name='Blank',default=D.sprintBinding},
     {key='wipeBinding',renderer='inputBinding',argument={key=bindings.WIPE,type='trigger'},name='Blank',default=D.wipeBinding},
+    setting('firstPersonBody','checkbox'),
+    setting('firstPersonIdleHands','checkbox'),
     setting('warbandDirectionSensitivity','warbandSlider',{min=25,max=300,step=5}),
     setting('warbandWalkRate','warbandSlider',{min=40,max=100,step=5}),
     setting('warbandRunRate','warbandSlider',{min=40,max=100,step=5}),
@@ -96,7 +98,7 @@ local options={setting('enabled','checkbox'),setting('allowThirdPerson','checkbo
     setting('dismemberSlowMotion','checkbox'),
 }
 for _,key in ipairs({
-    'firstPersonBody','firstPersonIdleHands','firstPersonAnimations','cameraMotionMovement','dualWieldEnabled','npcAnimations','meleeGeometry',
+    'firstPersonAnimations','cameraMotionMovement','dualWieldEnabled','npcAnimations','meleeGeometry',
     'ragdollEnabled','ragdollWeaponDrop','deathSceneEnabled','dynamicProps','objectGrabEnabled',
     'kickEnabled','kickAlwaysRagdoll','slideEnabled','activeBlockEnabled','shieldBashEnabled','parryEnabled',
     'clinchEnabled','attackCombosEnabled','fastAttacksEnabled','swapSideAttacks','wallBounceEnabled','npcAiTweaks','npcStagger','woundedNpcs','npcFlee','npcWeaponPickup','hitRecovery',

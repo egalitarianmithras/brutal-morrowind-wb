@@ -24,7 +24,7 @@ allowThirdPersonDescription: "Click the mouse wheel to switch views. Temporarily
 firstPersonBody: Visible first-person body (FPV)
 firstPersonBodyDescription: "Show your own body and unarmed idle hands when looking down."
 firstPersonIdleHands: Visible unarmed idle hands
-firstPersonIdleHandsDescription: "Show relaxed empty hands while unarmed (requires visible first-person body). Turn off to show only legs when looking down."
+firstPersonIdleHandsDescription: "Show your own arms hanging at your sides while nothing is in hand (requires visible first-person body). Turn off to show only torso and legs when looking down."
 firstPersonAnimations: First-person animations
 firstPersonAnimationsDescription: "Choose the arm and weapon animation set."
 npcAnimations: NPC animations

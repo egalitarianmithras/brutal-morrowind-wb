@@ -681,7 +681,9 @@ def stride_of(gait, way):
     return WALK_STRIDE if gait == 'walk' and way in ('forward', 'back') else 1.0
 
 
-def movement(timeline, paces, classes=CLASSES):
+def movement(timeline, paces, classes=CLASSES, follow=False):
+    # `follow`: step exactly as the cycles already recorded in `paces`, as the first-person arms
+    # must keep time with the body.
     # The engine plays a cycle at (actor speed / cycle speed). The cycle speed is the speed of
     # its planted foot, so the foot stays where it was put down.
     ways = (('forward', (0, 1, 0)), ('back', (0, -1, 0)), ('left', (-1, 0, 0)), ('right', (1, 0, 0)))
@@ -706,9 +708,11 @@ def movement(timeline, paces, classes=CLASSES):
                 like = {'kt': '1h', 'dk': '2c'}.get(suffix)
                 first = len(timeline.times)
                 start, (length,) = timeline.add([action], direction, hold='idlehh' if suffix == 'hh' else None,
-                                                pace=paces[f'{gait}{way}{like}'] if like else None,
+                                                pace=paces[group] if follow else
+                                                paces[f'{gait}{way}{like}'] if like else None,
                                                 stride=stride_of(gait, way), right_wrist=suffix == '')
-                paces[group] = timeline.last_pace
+                if not follow:
+                    paces[group] = timeline.last_pace
                 loop(timeline, group, start, length)
                 falls = timeline.footfalls(first)
                 for side, name in (('L', 'left'), ('R', 'right')):
@@ -723,8 +727,15 @@ def movement(timeline, paces, classes=CLASSES):
         for suffix in classes:
             # Warband keeps the weapon stance while crouch-walking.
             group = f'sneak{way}{suffix}'
-            start, (length,) = timeline.add([action], direction, arms=STANCES.get(suffix) if suffix else None,
-                                            hold='idlehh' if suffix == 'hh' else None)
+            # The crouch leans the chest so far that the weapon leaves the first-person view.
+            # Those arms come from the upright walk, at the crouch's pace.
+            step = names[suffix][False].format(g='walk', w='backward' if way == 'back' else way)
+            start, (length,) = timeline.add([step if follow else action], direction,
+                                            arms=STANCES.get(suffix) if suffix and not follow else None,
+                                            hold='idlehh' if suffix == 'hh' else None,
+                                            pace=paces[group] if follow else None)
+            if not follow:
+                paces[group] = timeline.last_pace
             loop(timeline, group, start, length)
 
 
@@ -1052,8 +1063,7 @@ def katana(timeline, first_person, paces):
     for stance in ('stand_resting', 'stand_shoulder'):
         _, resource, begin, _ = actions[stance]
         actions[f'{stance}_still'] = (0.05, resource, begin, begin)
-    if not first_person:
-        movement(timeline, paces, KATANA)
+    movement(timeline, paces, KATANA, follow=first_person)
     stances(timeline, first_person, KATANA)
     attacks(timeline, KATANA_WEAPONS)
     katana_draws(timeline)
@@ -1105,6 +1115,9 @@ def main():
                 katana(timeline, first_person, paces)
             else:
                 if first_person:
+                    # Arms carry a drawn weapon the Warband way on the move too. With nothing
+                    # drawn (and for torches and picks) they stay as Morrowind has them.
+                    movement(timeline, paces, [suffix for suffix in CLASSES if suffix], follow=True)
                     stances(timeline, first_person=True)
                     grab(timeline)
                 else:

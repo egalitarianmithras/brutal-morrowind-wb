@@ -345,6 +345,8 @@ namespace MWRender
         // These secondary skeletons mirror the player. They cannot drive combat or actor motion.
         bool mBodyAwareness = false;
         bool mShadowOnly = false;
+        bool mBodyArms = false; // the visible body shows its own arms
+        bool wantsBodyArms() const;
         bool mBeastRace = false; // Khajiit/Argonian anatomy: keeps the Morrowind gait.
         bool skipAdditionalAnimation(const VFS::Path::Normalized& kf) const override;
         bool mBodyAwarenessHiddenForClinch = false;

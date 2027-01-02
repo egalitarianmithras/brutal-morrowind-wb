@@ -120,7 +120,7 @@ local DEFAULTS={
 -- the stored preferences stay as they are and apply again once the data exists.
 -- Kicking, guards, weapon hit geometry, dismemberment, blood and sparks are not listed:
 -- Warband's animations and the textures drawn for this project are enough for them.
-local DARK_MESSIAH_KEYS={'firstPersonBody','firstPersonIdleHands','cameraMotionMovement','dualWieldEnabled',
+local DARK_MESSIAH_KEYS={'cameraMotionMovement','dualWieldEnabled',
     'superKickEnabled','slideEnabled','slideFxEnabled',
     'shieldBashEnabled','clinchEnabled','clinchFxEnabled','attackCombosEnabled',
     'fastAttacksEnabled','swapSideAttacks','adrenalineEnabled','finisherEnabled','groundFinisherEnabled','backstabEnabled',
@@ -245,6 +245,7 @@ local function refresh()
             'slideEnabled','slideFxEnabled','shieldBashEnabled','clinchEnabled',
             'clinchFxEnabled','attackCombosEnabled','fastAttacksEnabled','swapSideAttacks','groundFinisherEnabled'}) do
             local anyView=key=='meleeGeometry' or key=='dismemberment' or key=='corpseDismemberment'
+                or key=='firstPersonBody' or key=='firstPersonIdleHands'
                 or key=='kickEnabled' or key=='kickAlwaysRagdoll'
             if darkMessiahData or not anyView then mode[key]=false end
         end
